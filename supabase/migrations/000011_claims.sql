@@ -198,7 +198,9 @@ begin
   perform begin_system_task();
 
   for r in
-    select o.object_id
+    -- Aliased to oid so the loop never shadows the OUT parameter
+    -- named object_id.
+    select o.object_id as oid
     from objects o
     where o.status = 'claimed'
       and o.claim_window_closes_at is not null
@@ -207,28 +209,30 @@ begin
     limit 200
   loop
     select count(*) into v_open
-    from claims c where c.object_id = r.object_id and c.status = 'open';
+    from claims c where c.object_id = r.oid and c.status = 'open';
 
     if v_open = 0 then
       -- Every claim was withdrawn or rejected: back on the shelf.
       update objects
       set status = 'available', claim_window_closes_at = null
-      where objects.object_id = r.object_id;
+      where objects.object_id = r.oid;
 
-      return next (r.object_id, 'released');
+      object_id := r.oid;
+      outcome   := 'released';
     else
       update objects
       set status = 'awaiting_verification'
-      where objects.object_id = r.object_id;
+      where objects.object_id = r.oid;
 
-      return next (r.object_id, 'queued_for_desk');
+      object_id := r.oid;
+      outcome   := 'queued_for_desk';
     end if;
+
+    return next;
   end loop;
 end;
 $$;
 
--- No grants: only the scheduled job, running with the service
--- key, may call this.
 revoke all on function close_expired_claim_windows() from public, anon, authenticated;
 
 -- ============================================================
