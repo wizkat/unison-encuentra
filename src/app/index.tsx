@@ -1,6 +1,8 @@
+import { supabase } from '@/adapters/supabase/client'
 import { itemRepository } from '@/adapters/supabase/mock/item-repository'
 import { ActivityFeed } from '@/components/dashboard/ActivityFeed'
 import { FilterCard } from '@/components/dashboard/FilterCard'
+import { LostObjectForm } from '@/components/dashboard/LostObjectForm'
 import { ReportsTable } from '@/components/dashboard/ReportsTable'
 import { Sidebar } from '@/components/dashboard/Sidebar'
 import { Topbar } from '@/components/dashboard/Topbar'
@@ -79,12 +81,53 @@ export default function Dashboard() {
 
   const handleEdit = (item: LostFoundItem) => router.push(`/item/${item.id}`)
 
-  const handleProfilePress = () => {
-    Alert.alert('Sesión', session?.user.displayName ?? '', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Cerrar sesión', style: 'destructive', onPress: signOut },
-    ])
+  const handleProfilePress = async () => {
+  await signOut()
+}
+
+  const testMemberStatusRLS = async () => {
+  const objectId = '663fd090-b2b4-4d8b-a44d-7f1e55a2b24b'
+
+  console.log('[RLS TEST] Intentando cambiar status como member...')
+
+  const { data, error } = await supabase
+    .from('objects')
+    .update({
+      status: 'returned',
+    })
+    .eq('object_id', objectId)
+    .select('object_id, title, status')
+
+  if (error) {
+    console.log('[RLS TEST] Acceso rechazado correctamente:', error)
+
+    Alert.alert(
+      'Prueba RLS correcta',
+      `El usuario member NO pudo cambiar el estado.\n\n${error.message}`,
+    )
+
+    return
   }
+
+  console.log(
+  '[RLS TEST] Resultado completo:',
+  JSON.stringify(data, null, 2),
+)
+
+  if (!data || data.length === 0) {
+    Alert.alert(
+      'Prueba RLS correcta',
+      'El usuario member NO pudo modificar el objeto. La política RLS impidió el acceso.',
+    )
+
+    return
+  }
+
+  Alert.alert(
+    'ATENCIÓN',
+    'El usuario member SÍ pudo cambiar el estado. Debemos revisar las políticas RLS.',
+  )
+}
 
   return (
     <View className="flex-1 flex-row bg-admin-bg">
@@ -178,54 +221,64 @@ export default function Dashboard() {
   )}
 
   {activeNav === 'lost' && (
-    <View>
-      <Text className="mb-4 text-base text-admin-text">
-        PANEL DE ADMINISTRACIÓN:{' '}
-        <Text className="font-normal text-admin-muted">
-          Objetos Perdidos
-        </Text>
+  <View>
+    <Text className="mb-4 text-base text-admin-text">
+      PANEL DE ADMINISTRACIÓN:{' '}
+      <Text className="font-normal text-admin-muted">
+        Objetos Perdidos
+      </Text>
+    </Text>
+
+    <View className="rounded-xl border border-admin-border bg-white p-6">
+      <Text className="text-xl font-bold text-admin-primary">
+        📦 Registrar objeto perdido
       </Text>
 
-      <View className="rounded-xl border border-admin-border bg-white p-8">
-        <Text className="text-xl font-bold text-admin-primary">
-          📦 Objetos Perdidos
-        </Text>
+      <Text className="mb-6 mt-2 text-sm text-admin-muted">
+        Registra un reporte de un objeto perdido dentro de la Universidad de Sonora.
+      </Text>
 
-        <Text className="mt-3 text-sm text-admin-muted">
-          Aquí se mostrarán todos los reportes de objetos perdidos.
-        </Text>
-
-        <Text className="mt-6 text-sm text-admin-muted">
-          Esta sección se encuentra en desarrollo.
-        </Text>
-      </View>
+      <LostObjectForm />
     </View>
-  )}
+  </View>
+)}
 
   {activeNav === 'found' && (
-    <View>
-      <Text className="mb-4 text-base text-admin-text">
-        PANEL DE ADMINISTRACIÓN:{' '}
-        <Text className="font-normal text-admin-muted">
-          Objetos Encontrados
-        </Text>
+  <View>
+    <Text className="mb-4 text-base text-admin-text">
+      PANEL DE ADMINISTRACIÓN:{' '}
+      <Text className="font-normal text-admin-muted">
+        Objetos Encontrados
+      </Text>
+    </Text>
+
+    <View className="rounded-xl border border-admin-border bg-white p-8">
+      <Text className="text-xl font-bold text-admin-primary">
+        🧪 Prueba temporal de seguridad RLS
       </Text>
 
-      <View className="rounded-xl border border-admin-border bg-white p-8">
-        <Text className="text-xl font-bold text-admin-primary">
-          🤝 Objetos Encontrados
-        </Text>
+      <Text className="mt-3 text-sm text-admin-muted">
+        Usuario actual: employee01 — role: member
+      </Text>
 
-        <Text className="mt-3 text-sm text-admin-muted">
-          Aquí se mostrarán todos los reportes de objetos encontrados.
-        </Text>
+      <Text className="mt-2 text-sm text-admin-muted">
+        Esta prueba intentará cambiar el estado del reporte
+        "Cartera" de available a returned.
+      </Text>
 
-        <Text className="mt-6 text-sm text-admin-muted">
-          Esta sección se encuentra en desarrollo.
-        </Text>
+      <View className="mt-6 items-start">
+        <Pressable
+          onPress={testMemberStatusRLS}
+          className="rounded-lg bg-admin-primary px-6 py-3"
+        >
+          <Text className="font-semibold text-white">
+            Probar cambio de estado
+          </Text>
+        </Pressable>
       </View>
     </View>
-  )}
+  </View>
+)}
 
   {activeNav === 'users' && (
     <View>
