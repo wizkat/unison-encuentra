@@ -1,141 +1,272 @@
-import { supabase } from '@/adapters/supabase/client'
-import { itemRepository } from '@/adapters/supabase/mock/item-repository'
-import { ActivityFeed } from '@/components/dashboard/ActivityFeed'
+import {
+  getCategories,
+  getLocations,
+  getObjects,
+  type CategoryOption,
+  type DashboardObject,
+  type LocationOption,
+} from '@/adapters/supabase/item-repository'
 import { FilterCard } from '@/components/dashboard/FilterCard'
 import { LostObjectForm } from '@/components/dashboard/LostObjectForm'
 import { ReportsTable } from '@/components/dashboard/ReportsTable'
 import { Sidebar } from '@/components/dashboard/Sidebar'
 import { Topbar } from '@/components/dashboard/Topbar'
-import type { CampusLocation, Category, LostFoundItem } from '@/domain'
 import { useSession } from '@/providers/session-provider'
 import { useRouter } from 'expo-router'
-import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
-const toDateKey = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const toDateKey = (date: Date) =>
+  `${date.getFullYear()}-${String(
+    date.getMonth() + 1,
+  ).padStart(2, '0')}-${String(
+    date.getDate(),
+  ).padStart(2, '0')}`
 
 export default function Dashboard() {
   const router = useRouter()
   const { session, signOut } = useSession()
-  const { width } = useWindowDimensions()
-  const isMobile = width < 768
-  const isStackedLayout = width < 1024
 
-  const [allItems, setAllItems] = useState<LostFoundItem[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-  const [locations, setLocations] = useState<CampusLocation[]>([])
+  const { width } = useWindowDimensions()
+
+  const isMobile = width < 768
+
+  const [allItems, setAllItems] = useState<
+    DashboardObject[]
+  >([])
+
+  const [categories, setCategories] = useState<
+    CategoryOption[]
+  >([])
+
+  const [locations, setLocations] = useState<
+    LocationOption[]
+  >([])
+
   const [loading, setLoading] = useState(true)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [activeNav, setActiveNav] = useState('overview')
+
+  const [sidebarOpen, setSidebarOpen] =
+    useState(false)
+
+  const [activeNav, setActiveNav] =
+    useState('overview')
 
   const [search, setSearch] = useState('')
-  const [category, setCategory] = useState('todas')
-  const [location, setLocation] = useState('todas')
+  const [category, setCategory] =
+    useState('todas')
+
+  const [location, setLocation] =
+    useState('todas')
+
   const [date, setDate] = useState('')
 
-  useEffect(() => {
-    Promise.all([itemRepository.list(), itemRepository.listCategories(), itemRepository.listLocations()]).then(
-      ([items, cats, locs]) => {
-        setAllItems(items)
-        setCategories(cats)
-        setLocations(locs)
-        setLoading(false)
-      },
-    )
+  /**
+   * Carga los datos reales desde Supabase.
+   */
+  const loadDashboard = useCallback(async () => {
+    try {
+      setLoading(true)
+
+      const [items, cats, locs] =
+        await Promise.all([
+          getObjects(),
+          getCategories(),
+          getLocations(),
+        ])
+
+      setAllItems(items)
+      setCategories(cats)
+      setLocations(locs)
+    } catch (error) {
+      console.error(
+        '[DASHBOARD] Error cargando información:',
+        error,
+      )
+
+      Alert.alert(
+        'Error',
+        error instanceof Error
+          ? error.message
+          : 'No fue posible cargar los reportes.',
+      )
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
+  useEffect(() => {
+    void loadDashboard()
+  }, [loadDashboard])
+
+  /**
+   * Opciones del filtro de categorías.
+   */
   const categoryOptions = useMemo(
-    () => [{ label: 'Todas', value: 'todas' }, ...categories.map((c) => ({ label: c.name, value: c.id }))],
+    () => [
+      {
+        label: 'Todas',
+        value: 'todas',
+      },
+
+      ...categories.map((categoryItem) => ({
+        label: categoryItem.categoryName,
+        value: categoryItem.categoryId,
+      })),
+    ],
     [categories],
   )
 
+  /**
+   * Opciones del filtro de ubicaciones.
+   */
   const locationOptions = useMemo(
-    () => [{ label: 'Todas', value: 'todas' }, ...locations.map((l) => ({ label: l.building, value: l.id }))],
+    () => [
+      {
+        label: 'Todas',
+        value: 'todas',
+      },
+
+      ...locations.map((locationItem) => ({
+        label:
+          locationItem.room
+            ? `${locationItem.building} - ${locationItem.room}`
+            : locationItem.building ??
+              locationItem.campus,
+
+        value: locationItem.locationId,
+      })),
+    ],
     [locations],
   )
 
+  /**
+   * Filtrado local de los registros que ya fueron
+   * obtenidos desde Supabase.
+   */
   const filtered = useMemo(() => {
     return allItems.filter((item) => {
-      const needle = search.trim().toLowerCase()
-      const matchesSearch = !needle || item.title.toLowerCase().includes(needle) || item.id.toLowerCase().includes(needle)
-      const matchesCategory = category === 'todas' || item.category.id === category
-      const matchesLocation = location === 'todas' || item.location.id === location
-      const matchesDate = !date || toDateKey(item.eventDate) === date
+      const needle = search
+        .trim()
+        .toLowerCase()
 
-      return matchesSearch && matchesCategory && matchesLocation && matchesDate
+      const matchesSearch =
+        !needle ||
+        item.title
+          .toLowerCase()
+          .includes(needle) ||
+        item.objectId
+          .toLowerCase()
+          .includes(needle) ||
+        item.description
+          .toLowerCase()
+          .includes(needle) ||
+        (item.brand ?? '')
+          .toLowerCase()
+          .includes(needle)
+
+      const matchesCategory =
+        category === 'todas' ||
+        item.categoryId === category
+
+      const matchesLocation =
+        location === 'todas' ||
+        item.locationId === location
+
+      const matchesDate =
+        !date ||
+        toDateKey(item.eventDate) === date
+
+      return (
+        matchesSearch &&
+        matchesCategory &&
+        matchesLocation &&
+        matchesDate
+      )
     })
-  }, [allItems, search, category, location, date])
+  }, [
+    allItems,
+    search,
+    category,
+    location,
+    date,
+  ])
 
-  const handleDelete = (item: LostFoundItem) => {
-    Alert.alert('Eliminar reporte', `¿Eliminar "${item.title}"? (solo en esta vista, demo)`, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: () => setAllItems((prev) => prev.filter((i) => i.id !== item.id)),
-      },
-    ])
+  /**
+ * Abre el detalle del reporte.
+ */
+
+  const handleView = (
+    item: DashboardObject,
+  ) => {
+    router.push(`/item/${item.objectId}`)
   }
 
-  const handleEdit = (item: LostFoundItem) => router.push(`/item/${item.id}`)
+  const handleEdit = (
+    item: DashboardObject,
+  ) => {
+    router.push(`/item/${item.objectId}`)
+  }
+
+  /**
+   * Todavía no eliminamos físicamente el reporte.
+   *
+   * Primero conectaremos la acción con el flujo
+   * permitido por las políticas RLS.
+   */
+  const handleDelete = (
+    item: DashboardObject,
+  ) => {
+    Alert.alert(
+      'Eliminar reporte',
+      `La eliminación de "${item.title}" todavía no está habilitada.`,
+      [
+        {
+          text: 'Entendido',
+        },
+      ],
+    )
+  }
 
   const handleProfilePress = async () => {
-  await signOut()
-}
-
-  const testMemberStatusRLS = async () => {
-  const objectId = '663fd090-b2b4-4d8b-a44d-7f1e55a2b24b'
-
-  console.log('[RLS TEST] Intentando cambiar status como member...')
-
-  const { data, error } = await supabase
-    .from('objects')
-    .update({
-      status: 'returned',
-    })
-    .eq('object_id', objectId)
-    .select('object_id, title, status')
-
-  if (error) {
-    console.log('[RLS TEST] Acceso rechazado correctamente:', error)
-
-    Alert.alert(
-      'Prueba RLS correcta',
-      `El usuario member NO pudo cambiar el estado.\n\n${error.message}`,
-    )
-
-    return
+    await signOut()
   }
-
-  console.log(
-  '[RLS TEST] Resultado completo:',
-  JSON.stringify(data, null, 2),
-)
-
-  if (!data || data.length === 0) {
-    Alert.alert(
-      'Prueba RLS correcta',
-      'El usuario member NO pudo modificar el objeto. La política RLS impidió el acceso.',
-    )
-
-    return
-  }
-
-  Alert.alert(
-    'ATENCIÓN',
-    'El usuario member SÍ pudo cambiar el estado. Debemos revisar las políticas RLS.',
-  )
-}
 
   return (
     <View className="flex-1 flex-row bg-admin-bg">
       {!isMobile || sidebarOpen ? (
         <>
-          {isMobile ? <Pressable onPress={() => setSidebarOpen(false)} className="absolute inset-0 z-10 bg-black/40" /> : null}
-          <View className={isMobile ? 'absolute bottom-0 left-0 top-0 z-20' : undefined}>
-            <SafeAreaView edges={isMobile ? ['top', 'bottom'] : []}>
+          {isMobile ? (
+            <Pressable
+              onPress={() =>
+                setSidebarOpen(false)
+              }
+              className="absolute inset-0 z-10 bg-black/40"
+            />
+          ) : null}
+
+          <View
+            className={
+              isMobile
+                ? 'absolute bottom-0 left-0 top-0 z-20'
+                : undefined
+            }
+          >
+            <SafeAreaView
+              edges={
+                isMobile
+                  ? ['top', 'bottom']
+                  : []
+              }
+            >
               <Sidebar
                 active={activeNav}
                 onSelect={(key) => {
@@ -152,184 +283,209 @@ export default function Dashboard() {
         <SafeAreaView edges={['top']}>
           <Topbar
             showMenuButton={isMobile}
-            onMenuPress={() => setSidebarOpen(true)}
+            onMenuPress={() =>
+              setSidebarOpen(true)
+            }
             showName={!isMobile}
-            userName={session?.user.displayName ?? 'Admin'}
-            onProfilePress={handleProfilePress}
+            userName={
+              session?.user.displayName ??
+              'Usuario'
+            }
+            onProfilePress={
+              handleProfilePress
+            }
           />
         </SafeAreaView>
 
         <ScrollView
-  className="flex-1 p-4"
-  contentContainerStyle={{ paddingBottom: 40 }}
->
-  {activeNav === 'overview' && (
-    <>
-      <Text className="mb-4 text-base text-admin-text">
-        PANEL DE ADMINISTRACIÓN:{' '}
-        <Text className="font-normal text-admin-muted">
-          Gestión de Reportes
-        </Text>
-      </Text>
+          className="flex-1 p-4"
+          contentContainerStyle={{
+            paddingBottom: 40,
+          }}
+        >
+          {activeNav === 'overview' && (
+            <>
+              <Text className="mb-4 text-base text-admin-text">
+                PANEL DE ADMINISTRACIÓN:{' '}
+                <Text className="font-normal text-admin-muted">
+                  Gestión de Reportes
+                </Text>
+              </Text>
 
-      <View
-        className={
-          isStackedLayout
-            ? 'gap-4'
-            : 'flex-row gap-4'
-        }
-      >
-        <View className="flex-1">
-          <FilterCard
-            search={search}
-            onSearchChange={setSearch}
-            categoryOptions={categoryOptions}
-            categoryValue={category}
-            onCategoryChange={setCategory}
-            locationOptions={locationOptions}
-            locationValue={location}
-            onLocationChange={setLocation}
-            date={date}
-            onDateChange={setDate}
-            onFilter={() => {}}
-          />
+              <View>
+                <FilterCard
+                  search={search}
+                  onSearchChange={setSearch}
+                  categoryOptions={
+                    categoryOptions
+                  }
+                  categoryValue={category}
+                  onCategoryChange={
+                    setCategory
+                  }
+                  locationOptions={
+                    locationOptions
+                  }
+                  locationValue={location}
+                  onLocationChange={
+                    setLocation
+                  }
+                  date={date}
+                  onDateChange={setDate}
+                  onFilter={() => {}}
+                />
 
-          {loading ? (
-            <View className="items-center py-10">
-              <ActivityIndicator color="#003366" />
-            </View>
-          ) : (
-            <ReportsTable
-              items={filtered}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-            />
+                {loading ? (
+                  <View className="items-center py-10">
+                    <ActivityIndicator
+                      color="#003366"
+                    />
+
+                    <Text className="mt-3 text-sm text-admin-muted">
+                      Cargando reportes...
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    <View className="mb-3 flex-row items-center justify-between">
+                      <Text className="text-sm text-admin-muted">
+                        {filtered.length}{' '}
+                        {filtered.length === 1
+                          ? 'reporte encontrado'
+                          : 'reportes encontrados'}
+                      </Text>
+
+                      <Pressable
+                        onPress={() =>
+                          void loadDashboard()
+                        }
+                        className="rounded-md border border-admin-primary px-3 py-2"
+                      >
+                        <Text className="text-xs font-semibold text-admin-primary">
+                          Actualizar
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    <ReportsTable
+                      items={filtered}
+                      onView={handleView}
+                      onEdit={handleEdit}
+                      onDelete={handleDelete}
+                    />
+                  </>
+                )}
+              </View>
+            </>
           )}
-        </View>
 
-        <View
-          className={
-            isStackedLayout
-              ? undefined
-              : 'w-[280px]'
-          }
-        >
-          <ActivityFeed items={allItems} />
-        </View>
-      </View>
-    </>
-  )}
+          {activeNav === 'lost' && (
+            <View>
+              <Text className="mb-4 text-base text-admin-text">
+                PANEL DE ADMINISTRACIÓN:{' '}
+                <Text className="font-normal text-admin-muted">
+                  Objetos Perdidos
+                </Text>
+              </Text>
 
-  {activeNav === 'lost' && (
-  <View>
-    <Text className="mb-4 text-base text-admin-text">
-      PANEL DE ADMINISTRACIÓN:{' '}
-      <Text className="font-normal text-admin-muted">
-        Objetos Perdidos
-      </Text>
-    </Text>
+              <View className="rounded-xl border border-admin-border bg-white p-6">
+                <Text className="text-xl font-bold text-admin-primary">
+                  📦 Registrar objeto perdido
+                </Text>
 
-    <View className="rounded-xl border border-admin-border bg-white p-6">
-      <Text className="text-xl font-bold text-admin-primary">
-        📦 Registrar objeto perdido
-      </Text>
+                <Text className="mb-6 mt-2 text-sm text-admin-muted">
+                  Registra un reporte de un
+                  objeto perdido dentro de la
+                  Universidad de Sonora.
+                </Text>
 
-      <Text className="mb-6 mt-2 text-sm text-admin-muted">
-        Registra un reporte de un objeto perdido dentro de la Universidad de Sonora.
-      </Text>
+                <LostObjectForm />
+              </View>
+            </View>
+          )}
 
-      <LostObjectForm />
-    </View>
-  </View>
-)}
+          {activeNav === 'found' && (
+            <View>
+              <Text className="mb-4 text-base text-admin-text">
+                PANEL DE ADMINISTRACIÓN:{' '}
+                <Text className="font-normal text-admin-muted">
+                  Objetos Encontrados
+                </Text>
+              </Text>
 
-  {activeNav === 'found' && (
-  <View>
-    <Text className="mb-4 text-base text-admin-text">
-      PANEL DE ADMINISTRACIÓN:{' '}
-      <Text className="font-normal text-admin-muted">
-        Objetos Encontrados
-      </Text>
-    </Text>
+              <View className="rounded-xl border border-admin-border bg-white p-8">
+                <Text className="text-xl font-bold text-admin-primary">
+                  📦 Objetos encontrados
+                </Text>
 
-    <View className="rounded-xl border border-admin-border bg-white p-8">
-      <Text className="text-xl font-bold text-admin-primary">
-        🧪 Prueba temporal de seguridad RLS
-      </Text>
+                <Text className="mt-3 text-sm text-admin-muted">
+                  El registro y gestión de
+                  objetos encontrados se
+                  implementará en esta sección.
+                </Text>
 
-      <Text className="mt-3 text-sm text-admin-muted">
-        Usuario actual: employee01 — role: member
-      </Text>
+                <Text className="mt-6 text-sm text-admin-muted">
+                  Esta sección se encuentra en
+                  desarrollo.
+                </Text>
+              </View>
+            </View>
+          )}
 
-      <Text className="mt-2 text-sm text-admin-muted">
-        Esta prueba intentará cambiar el estado del reporte
-        "Cartera" de available a returned.
-      </Text>
+          {activeNav === 'users' && (
+            <View>
+              <Text className="mb-4 text-base text-admin-text">
+                PANEL DE ADMINISTRACIÓN:{' '}
+                <Text className="font-normal text-admin-muted">
+                  Gestión de Usuarios
+                </Text>
+              </Text>
 
-      <View className="mt-6 items-start">
-        <Pressable
-          onPress={testMemberStatusRLS}
-          className="rounded-lg bg-admin-primary px-6 py-3"
-        >
-          <Text className="font-semibold text-white">
-            Probar cambio de estado
-          </Text>
-        </Pressable>
-      </View>
-    </View>
-  </View>
-)}
+              <View className="rounded-xl border border-admin-border bg-white p-8">
+                <Text className="text-xl font-bold text-admin-primary">
+                  👥 Usuarios
+                </Text>
 
-  {activeNav === 'users' && (
-    <View>
-      <Text className="mb-4 text-base text-admin-text">
-        PANEL DE ADMINISTRACIÓN:{' '}
-        <Text className="font-normal text-admin-muted">
-          Gestión de Usuarios
-        </Text>
-      </Text>
+                <Text className="mt-3 text-sm text-admin-muted">
+                  Aquí se administrarán los
+                  usuarios de Encuentra UNISON.
+                </Text>
 
-      <View className="rounded-xl border border-admin-border bg-white p-8">
-        <Text className="text-xl font-bold text-admin-primary">
-          👥 Usuarios
-        </Text>
+                <Text className="mt-6 text-sm text-admin-muted">
+                  Esta sección se encuentra en
+                  desarrollo.
+                </Text>
+              </View>
+            </View>
+          )}
 
-        <Text className="mt-3 text-sm text-admin-muted">
-          Aquí se administrarán los usuarios de Encuentra UNISON.
-        </Text>
+          {activeNav === 'settings' && (
+            <View>
+              <Text className="mb-4 text-base text-admin-text">
+                PANEL DE ADMINISTRACIÓN:{' '}
+                <Text className="font-normal text-admin-muted">
+                  Configuración
+                </Text>
+              </Text>
 
-        <Text className="mt-6 text-sm text-admin-muted">
-          Esta sección se encuentra en desarrollo.
-        </Text>
-      </View>
-    </View>
-  )}
+              <View className="rounded-xl border border-admin-border bg-white p-8">
+                <Text className="text-xl font-bold text-admin-primary">
+                  ⚙️ Configuración
+                </Text>
 
-  {activeNav === 'settings' && (
-    <View>
-      <Text className="mb-4 text-base text-admin-text">
-        PANEL DE ADMINISTRACIÓN:{' '}
-        <Text className="font-normal text-admin-muted">
-          Configuración
-        </Text>
-      </Text>
+                <Text className="mt-3 text-sm text-admin-muted">
+                  Aquí se mostrarán las opciones
+                  de configuración del sistema.
+                </Text>
 
-      <View className="rounded-xl border border-admin-border bg-white p-8">
-        <Text className="text-xl font-bold text-admin-primary">
-          ⚙️ Configuración
-        </Text>
-
-        <Text className="mt-3 text-sm text-admin-muted">
-          Aquí se mostrarán las opciones de configuración del sistema.
-        </Text>
-
-        <Text className="mt-6 text-sm text-admin-muted">
-          Esta sección se encuentra en desarrollo.
-        </Text>
-      </View>
-    </View>
-  )}
-</ScrollView>
+                <Text className="mt-6 text-sm text-admin-muted">
+                  Esta sección se encuentra en
+                  desarrollo.
+                </Text>
+              </View>
+            </View>
+          )}
+        </ScrollView>
       </View>
     </View>
   )

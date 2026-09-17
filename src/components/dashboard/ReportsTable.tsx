@@ -1,113 +1,285 @@
-import type { LostFoundItem } from '@/domain'
-import { Image } from 'expo-image'
+import type { DashboardObject } from '@/adapters/supabase/item-repository'
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 
 interface ReportsTableProps {
-  items: LostFoundItem[]
-  onEdit: (item: LostFoundItem) => void
-  onDelete: (item: LostFoundItem) => void
+  items: DashboardObject[]
+  onView: (item: DashboardObject) => void
+  onEdit: (item: DashboardObject) => void
+  onDelete: (item: DashboardObject) => void
 }
 
-const dateFormatter = new Intl.DateTimeFormat('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' })
+const dateFormatter = new Intl.DateTimeFormat('es-MX', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+})
 
-const typeOf = (item: LostFoundItem) => (item.status === 'lost' ? 'Perdido' : 'Encontrado')
+const COLUMN_WIDTHS = [
+  90,
+  190,
+  140,
+  160,
+  110,
+  110,
+  150,
+  110,
+]
 
-const claimBadge = (item: LostFoundItem) => {
-  if (item.status === 'claimed') return { kind: 'outline' as const, label: 'Pendiente', color: '#FF9F1C' }
-  if (item.status === 'returned') return { kind: 'outline' as const, label: 'Verificada', color: '#2BA84A' }
-  if (item.status === 'lost') return { kind: 'dash' as const, label: '—', color: '#7F8C8D' }
-  return { kind: 'button' as const, label: 'Ver Solicitudes', color: '#003366' }
+function reportTypeLabel(item: DashboardObject) {
+  return item.reportType === 'lost'
+    ? 'Perdido'
+    : 'Encontrado'
 }
 
-const COLUMN_WIDTHS = [80, 60, 180, 130, 150, 100, 100, 150, 90]
+function statusInfo(status: DashboardObject['status']) {
+  switch (status) {
+    case 'available':
+      return {
+        label: 'Disponible',
+        backgroundColor: '#E8F5E9',
+        textColor: '#2E7D32',
+      }
 
-export function ReportsTable({ items, onEdit, onDelete }: ReportsTableProps) {
+    case 'claimed':
+      return {
+        label: 'Reclamado',
+        backgroundColor: '#FFF3E0',
+        textColor: '#EF6C00',
+      }
+
+    case 'awaiting_verification':
+      return {
+        label: 'En verificación',
+        backgroundColor: '#FFF8E1',
+        textColor: '#9A6700',
+      }
+
+    case 'returned':
+      return {
+        label: 'Devuelto',
+        backgroundColor: '#E3F2FD',
+        textColor: '#1565C0',
+      }
+
+    case 'closed':
+      return {
+        label: 'Cerrado',
+        backgroundColor: '#F3F4F6',
+        textColor: '#4B5563',
+      }
+
+    case 'cancelled':
+      return {
+        label: 'Cancelado',
+        backgroundColor: '#FFEBEE',
+        textColor: '#C62828',
+      }
+
+    default:
+      return {
+        label: status,
+        backgroundColor: '#F3F4F6',
+        textColor: '#4B5563',
+      }
+  }
+}
+
+export function ReportsTable({
+  items,
+  onView,
+  onEdit,
+  onDelete,
+}: ReportsTableProps) {
   return (
     <View className="overflow-hidden rounded-lg border border-admin-border bg-white">
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+      >
         <View>
           <View className="flex-row border-b border-admin-border bg-neutral-50">
-            <HeaderCell width={COLUMN_WIDTHS[0]} label="ID Reporte" />
-            <HeaderCell width={COLUMN_WIDTHS[1]} label="Foto" />
-            <HeaderCell width={COLUMN_WIDTHS[2]} label="Nombre" />
-            <HeaderCell width={COLUMN_WIDTHS[3]} label="Categoría" />
-            <HeaderCell width={COLUMN_WIDTHS[4]} label="Ubicación" />
-            <HeaderCell width={COLUMN_WIDTHS[5]} label="Fecha" />
-            <HeaderCell width={COLUMN_WIDTHS[6]} label="Tipo" />
-            <HeaderCell width={COLUMN_WIDTHS[7]} label="Solicitud" />
-            <HeaderCell width={COLUMN_WIDTHS[8]} label="Acciones" />
+            <HeaderCell
+              width={COLUMN_WIDTHS[0]}
+              label="ID"
+            />
+
+            <HeaderCell
+              width={COLUMN_WIDTHS[1]}
+              label="Objeto"
+            />
+
+            <HeaderCell
+              width={COLUMN_WIDTHS[2]}
+              label="Categoría"
+            />
+
+            <HeaderCell
+              width={COLUMN_WIDTHS[3]}
+              label="Ubicación"
+            />
+
+            <HeaderCell
+              width={COLUMN_WIDTHS[4]}
+              label="Fecha"
+            />
+
+            <HeaderCell
+              width={COLUMN_WIDTHS[5]}
+              label="Tipo"
+            />
+
+            <HeaderCell
+              width={COLUMN_WIDTHS[6]}
+              label="Estado"
+            />
+
+            <HeaderCell
+              width={COLUMN_WIDTHS[7]}
+              label="Acciones"
+            />
           </View>
 
           {items.length === 0 ? (
-            <View className="items-center justify-center px-4 py-8">
-              <Text className="text-sm text-admin-muted">No se encontraron reportes.</Text>
+            <View className="items-center justify-center px-4 py-10">
+              <Text className="text-sm text-admin-muted">
+                No se encontraron reportes.
+              </Text>
             </View>
           ) : (
             items.map((item) => {
-              const type = typeOf(item)
-              const claim = claimBadge(item)
+              const type = reportTypeLabel(item)
+              const status = statusInfo(item.status)
 
               return (
-                <View key={item.id} className="flex-row items-center border-b border-admin-border">
+                <View
+                  key={item.objectId}
+                  className="flex-row items-center border-b border-admin-border"
+                >
                   <Cell width={COLUMN_WIDTHS[0]}>
-                    <Text className="text-xs font-bold text-admin-text">{item.id.slice(0, 8)}</Text>
+                    <Text className="text-xs font-bold text-admin-text">
+                      {item.objectId.slice(0, 8)}
+                    </Text>
                   </Cell>
 
                   <Cell width={COLUMN_WIDTHS[1]}>
-                    <Image source={{ uri: item.photoUrl }} style={{ width: 36, height: 36, borderRadius: 6 }} />
+                    <View>
+                      <Text
+                        numberOfLines={1}
+                        className="text-xs font-semibold text-admin-text"
+                      >
+                        {item.title}
+                      </Text>
+
+                      {item.brand ? (
+                        <Text
+                          numberOfLines={1}
+                          className="mt-1 text-[10px] text-admin-muted"
+                        >
+                          {item.brand}
+                        </Text>
+                      ) : null}
+                    </View>
                   </Cell>
 
                   <Cell width={COLUMN_WIDTHS[2]}>
-                    <Text numberOfLines={1} className="text-xs text-admin-text">{item.title}</Text>
+                    <Text
+                      numberOfLines={1}
+                      className="text-xs text-admin-text"
+                    >
+                      {item.categoryName}
+                    </Text>
                   </Cell>
 
                   <Cell width={COLUMN_WIDTHS[3]}>
-                    <Text numberOfLines={1} className="text-xs text-admin-text">{item.category.name}</Text>
+                    <View>
+                      <Text
+                        numberOfLines={1}
+                        className="text-xs text-admin-text"
+                      >
+                        {item.building}
+                      </Text>
+
+                      <Text
+                        numberOfLines={1}
+                        className="mt-1 text-[10px] text-admin-muted"
+                      >
+                        {item.campus}
+                      </Text>
+                    </View>
                   </Cell>
 
                   <Cell width={COLUMN_WIDTHS[4]}>
-                    <Text numberOfLines={1} className="text-xs text-admin-text">{item.location.building}</Text>
+                    <Text className="text-xs text-admin-text">
+                      {dateFormatter.format(item.eventDate)}
+                    </Text>
                   </Cell>
 
                   <Cell width={COLUMN_WIDTHS[5]}>
-                    <Text className="text-xs text-admin-text">{dateFormatter.format(item.eventDate)}</Text>
+                    <View
+                      className={`self-start rounded-full px-2.5 py-1 ${
+                        item.reportType === 'lost'
+                          ? 'bg-reportStatus-lost'
+                          : 'bg-reportStatus-found'
+                      }`}
+                    >
+                      <Text className="text-[11px] font-semibold text-white">
+                        {type}
+                      </Text>
+                    </View>
                   </Cell>
 
                   <Cell width={COLUMN_WIDTHS[6]}>
                     <View
-                      className={`self-start rounded-full px-2.5 py-1 ${
-                        type === 'Perdido' ? 'bg-reportStatus-lost' : 'bg-reportStatus-found'
-                      }`}
+                      style={{
+                        backgroundColor:
+                          status.backgroundColor,
+                      }}
+                      className="self-start rounded-full px-2.5 py-1"
                     >
-                      <Text className="text-[11px] font-semibold text-white">{type}</Text>
+                      <Text
+                        style={{
+                          color: status.textColor,
+                        }}
+                        className="text-[11px] font-semibold"
+                      >
+                        {status.label}
+                      </Text>
                     </View>
                   </Cell>
 
                   <Cell width={COLUMN_WIDTHS[7]}>
-                    {claim.kind === 'button' ? (
-                      <View className="self-start rounded border border-admin-primary px-2 py-1">
-                        <Text className="text-[11px] font-semibold text-admin-primary">{claim.label}</Text>
-                      </View>
-                    ) : claim.kind === 'dash' ? (
-                      <Text className="text-xs text-admin-muted">—</Text>
-                    ) : (
-                      <View style={{ borderColor: claim.color }} className="self-start rounded border px-2 py-1">
-                        <Text style={{ color: claim.color }} className="text-[11px] font-semibold">
-                          {claim.label}
+                    <View className="flex-row items-center gap-3">
+                      <Pressable
+                        onPress={() => onView(item)}
+                        accessibilityLabel={`Ver ${item.title}`}
+                      >
+                        <Text className="text-sm">
+                          👁️
                         </Text>
-                      </View>
-                    )}
-                  </Cell>
+                      </Pressable>
 
-                  <Cell width={COLUMN_WIDTHS[8]}>
-                    <View className="flex-row gap-3">
-                      <Pressable onPress={() => onEdit(item)}>
-                        <Text className="text-sm">✏️</Text>
-                      </Pressable>
-                      <Pressable onPress={() => onDelete(item)}>
-                        <Text className="text-sm">🗑️</Text>
-                      </Pressable>
+                      {item.isMine ? (
+                        <>
+                          <Pressable
+                            onPress={() => onEdit(item)}
+                            accessibilityLabel={`Editar ${item.title}`}
+                          >
+                            <Text className="text-sm">
+                              ✏️
+                            </Text>
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() => onDelete(item)}
+                            accessibilityLabel={`Eliminar ${item.title}`}
+                          >
+                            <Text className="text-sm">
+                              🗑️
+                            </Text>
+                          </Pressable>
+                        </>
+                      ) : null}
                     </View>
                   </Cell>
                 </View>
@@ -120,17 +292,37 @@ export function ReportsTable({ items, onEdit, onDelete }: ReportsTableProps) {
   )
 }
 
-function HeaderCell({ width, label }: { width: number; label: string }) {
+function HeaderCell({
+  width,
+  label,
+}: {
+  width: number
+  label: string
+}) {
   return (
-    <View style={{ width }} className="px-3 py-3">
-      <Text className="text-[10px] font-semibold uppercase text-admin-muted">{label}</Text>
+    <View
+      style={{ width }}
+      className="px-3 py-3"
+    >
+      <Text className="text-[10px] font-semibold uppercase text-admin-muted">
+        {label}
+      </Text>
     </View>
   )
 }
 
-function Cell({ width, children }: { width: number; children: ReactNode }) {
+function Cell({
+  width,
+  children,
+}: {
+  width: number
+  children: ReactNode
+}) {
   return (
-    <View style={{ width }} className="px-3 py-3">
+    <View
+      style={{ width }}
+      className="px-3 py-3"
+    >
       {children}
     </View>
   )

@@ -9,11 +9,17 @@ import { useEffect, useState } from 'react'
 import {
     ActivityIndicator,
     Alert,
+    Modal,
+    Platform,
     Pressable,
     Text,
     TextInput,
     View,
 } from 'react-native'
+
+import DateTimePicker, {
+  DateTimePickerEvent,
+} from '@react-native-community/datetimepicker'
 
 export function LostObjectForm() {
   const [title, setTitle] = useState('')
@@ -23,6 +29,8 @@ export function LostObjectForm() {
   const [model, setModel] = useState('')
   const [observations, setObservations] = useState('')
   const [eventDate, setEventDate] = useState('')
+  const [datePickerVisible, setDatePickerVisible] =
+  useState(false)
 
   const [categories, setCategories] = useState<CategoryOption[]>([])
   const [locations, setLocations] = useState<LocationOption[]>([])
@@ -35,6 +43,14 @@ export function LostObjectForm() {
 
   // Mensaje visual cuando el registro fue exitoso
   const [successMessage, setSuccessMessage] = useState('')
+
+  const [successModalVisible, setSuccessModalVisible] = useState(false)
+  const [registeredObjectName, setRegisteredObjectName] = useState('')
+
+  const [confirmationModalVisible, setConfirmationModalVisible] =
+  useState(false)
+
+
 
   useEffect(() => {
     async function loadCatalogs() {
@@ -75,60 +91,167 @@ export function LostObjectForm() {
     setLocationId('')
   }
 
-  const handleSubmit = async () => {
-    try {
-      setSubmitting(true)
-      setSuccessMessage('')
 
-      if (!eventDate.trim()) {
-        throw new Error(
-          'La fecha en que se perdió el objeto es obligatoria.',
-        )
-      }
+  const formatDateForStorage = (date: Date) => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
 
-      /*
-       * Para esta primera versión usamos YYYY-MM-DD.
-       * Interpretamos la fecha seleccionada desde el inicio del día
-       * para permitir reportar objetos perdidos durante el día actual.
-       */
-      const parsedDate = new Date(`${eventDate}T00:00:00`)
+  return `${year}-${month}-${day}`
+}
 
-      if (Number.isNaN(parsedDate.getTime())) {
-        throw new Error(
-          'La fecha no es válida. Utiliza el formato AAAA-MM-DD.',
-        )
-      }
-
-      const result = await createLostObject({
-        title,
-        description,
-        categoryId,
-        locationId,
-        eventDate: parsedDate,
-        color,
-        brand,
-        model,
-        observations,
-      })
-
-      // Mostrar confirmación dentro de la página.
-      setSuccessMessage(
-        `El reporte "${result.title}" fue registrado correctamente.`,
-      )
-
-      // Limpiar todos los campos después de guardar.
-      resetForm()
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : 'No fue posible registrar el objeto.'
-
-      Alert.alert('No se pudo registrar', message)
-    } finally {
-      setSubmitting(false)
-    }
+const formatDateForDisplay = (dateString: string) => {
+  if (!dateString) {
+    return ''
   }
+
+  const [year, month, day] = dateString.split('-')
+
+  return `${day}/${month}/${year}`
+}
+
+const getSelectedDate = () => {
+  if (!eventDate) {
+    return new Date()
+  }
+
+  return new Date(`${eventDate}T00:00:00`)
+}
+
+const handleDateChange = (
+  event: DateTimePickerEvent,
+  selectedDate?: Date,
+) => {
+  if (Platform.OS === 'android') {
+    setDatePickerVisible(false)
+  }
+
+  if (event.type === 'dismissed' || !selectedDate) {
+    return
+  }
+
+  setEventDate(formatDateForStorage(selectedDate))
+}
+
+  const handleSubmit = () => {
+  try {
+    setSuccessMessage('')
+
+    const cleanTitle = title.trim()
+    const cleanDescription = description.trim()
+
+    if (!cleanTitle) {
+      throw new Error(
+        'El nombre del objeto es obligatorio.',
+      )
+    }
+
+    if (!categoryId) {
+      throw new Error(
+        'Debes seleccionar una categoría.',
+      )
+    }
+
+    if (!cleanDescription) {
+      throw new Error(
+        'La descripción del objeto es obligatoria.',
+      )
+    }
+
+    if (cleanDescription.length < 10) {
+      throw new Error(
+        'La descripción debe contener al menos 10 caracteres.',
+      )
+    }
+
+    if (!eventDate.trim()) {
+      throw new Error(
+        'La fecha en que se perdió el objeto es obligatoria.',
+      )
+    }
+
+    const parsedDate = new Date(
+      `${eventDate}T00:00:00`,
+    )
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      throw new Error(
+        'La fecha no es válida. Utiliza el formato AAAA-MM-DD.',
+      )
+    }
+
+    if (!locationId) {
+      throw new Error(
+        'Debes seleccionar una ubicación.',
+      )
+    }
+
+    // Todo está correcto: mostramos confirmación.
+    setConfirmationModalVisible(true)
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'Revisa la información del formulario.'
+
+    Alert.alert(
+      'Revisa el formulario',
+      message,
+    )
+  }
+}
+
+const confirmSubmit = async () => {
+  // Evita doble registro por doble clic.
+  if (submitting) {
+    return
+  }
+
+  try {
+    setSubmitting(true)
+
+    const parsedDate = new Date(
+      `${eventDate}T00:00:00`,
+    )
+
+    const result = await createLostObject({
+      title,
+      description,
+      categoryId,
+      locationId,
+      eventDate: parsedDate,
+      color,
+      brand,
+      model,
+      observations,
+    })
+
+    // Cerramos la confirmación solamente
+    // después de que Supabase respondió correctamente.
+    setConfirmationModalVisible(false)
+
+    setSuccessMessage(
+      `El reporte "${result.title}" fue registrado correctamente.`,
+    )
+
+    setRegisteredObjectName(result.title)
+    setSuccessModalVisible(true)
+
+    resetForm()
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'No fue posible registrar el objeto.'
+
+    Alert.alert(
+      'No se pudo registrar',
+      message,
+    )
+  } finally {
+    setSubmitting(false)
+  }
+}
 
   if (loadingCatalogs) {
     return (
@@ -230,18 +353,66 @@ export function LostObjectForm() {
       </View>
 
       {/* Fecha */}
-      <View>
-        <Text className="mb-2 font-medium text-admin-text">
-          Fecha en que se perdió *
+<View>
+  <Text className="mb-2 font-medium text-admin-text">
+    Fecha en que se perdió *
+  </Text>
+
+  {Platform.OS === 'web' ? (
+    <View className="rounded-lg border border-admin-border bg-white px-4 py-3">
+      <input
+        type="date"
+        value={eventDate}
+        max={formatDateForStorage(new Date())}
+        onChange={(event) =>
+          setEventDate(event.target.value)
+        }
+        style={{
+          width: '100%',
+          border: 'none',
+          outline: 'none',
+          backgroundColor: 'transparent',
+          fontSize: 16,
+          color: '#1f2937',
+          fontFamily: 'inherit',
+        }}
+      />
+    </View>
+  ) : (
+    <>
+      <Pressable
+        onPress={() => setDatePickerVisible(true)}
+        className="flex-row items-center justify-between rounded-lg border border-admin-border bg-white px-4 py-3"
+      >
+        <Text
+          className={
+            eventDate
+              ? 'text-admin-text'
+              : 'text-gray-400'
+          }
+        >
+          {eventDate
+            ? formatDateForDisplay(eventDate)
+            : 'Seleccionar fecha'}
         </Text>
 
-        <TextInput
-          value={eventDate}
-          onChangeText={setEventDate}
-          placeholder="AAAA-MM-DD"
-          className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
+        <Text className="text-lg">
+          📅
+        </Text>
+      </Pressable>
+
+      {datePickerVisible ? (
+        <DateTimePicker
+          value={getSelectedDate()}
+          mode="date"
+          display="default"
+          maximumDate={new Date()}
+          onChange={handleDateChange}
         />
-      </View>
+      ) : null}
+    </>
+  )}
+</View>
 
       {/* Ubicación */}
       <View>
@@ -387,6 +558,239 @@ export function LostObjectForm() {
         </Pressable>
       </View>
 
+
+          {/* CONFIRMACIÓN ANTES DE REGISTRAR */}
+<Modal
+  visible={confirmationModalVisible}
+  transparent
+  animationType="fade"
+  onRequestClose={() => {
+    if (!submitting) {
+      setConfirmationModalVisible(false)
+    }
+  }}
+>
+  <View className="flex-1 items-center justify-center bg-black/40 px-6">
+    <View
+      className="w-full max-w-[460px] rounded-2xl bg-white p-6"
+      style={{
+        shadowColor: '#000',
+        shadowOffset: {
+          width: 0,
+          height: 6,
+        },
+        shadowOpacity: 0.18,
+        shadowRadius: 16,
+        elevation: 15,
+      }}
+    >
+      <View className="mb-4 h-12 w-12 items-center justify-center rounded-full bg-blue-50">
+        <Text className="text-2xl">
+          📦
+        </Text>
+      </View>
+
+      <Text className="text-xl font-bold text-admin-primary">
+        Registrar objeto perdido
+      </Text>
+
+      <Text className="mt-2 text-sm leading-6 text-admin-muted">
+        Revisa la información antes de registrar
+        el reporte.
+      </Text>
+
+      {/* RESUMEN */}
+      <View className="mt-5 rounded-xl bg-neutral-50 p-4">
+        <ConfirmationRow
+          label="Objeto"
+          value={title.trim()}
+        />
+
+        <ConfirmationRow
+          label="Categoría"
+          value={
+            categories.find(
+              (category) =>
+                category.categoryId === categoryId,
+            )?.categoryName ?? 'Sin categoría'
+          }
+        />
+
+        <ConfirmationRow
+          label="Ubicación"
+          value={
+            (() => {
+              const selectedLocation =
+                locations.find(
+                  (location) =>
+                    location.locationId ===
+                    locationId,
+                )
+
+              if (!selectedLocation) {
+                return 'Sin ubicación'
+              }
+
+              return [
+                selectedLocation.campus,
+                selectedLocation.building,
+                selectedLocation.floor,
+                selectedLocation.room,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            })()
+          }
+        />
+
+        <ConfirmationRow
+          label="Fecha"
+          value={eventDate}
+          last
+        />
+      </View>
+
+      <Text className="mt-4 text-xs leading-5 text-admin-muted">
+        Al continuar, el reporte será registrado
+        en UNISON Encuentra.
+      </Text>
+
+      {/* BOTONES */}
+      <View className="mt-6 flex-row justify-end gap-3">
+        <Pressable
+          onPress={() =>
+            setConfirmationModalVisible(false)
+          }
+          disabled={submitting}
+          className={
+            submitting
+              ? 'rounded-lg border border-admin-border px-5 py-3 opacity-50'
+              : 'rounded-lg border border-admin-border px-5 py-3'
+          }
+        >
+          <Text className="font-semibold text-admin-text">
+            Cancelar
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => void confirmSubmit()}
+          disabled={submitting}
+          className={
+            submitting
+              ? 'rounded-lg bg-gray-400 px-5 py-3'
+              : 'rounded-lg bg-admin-primary px-5 py-3'
+          }
+        >
+          {submitting ? (
+            <View className="flex-row items-center gap-2">
+              <ActivityIndicator
+                color="#ffffff"
+                size="small"
+              />
+
+              <Text className="font-semibold text-white">
+                Registrando...
+              </Text>
+            </View>
+          ) : (
+            <Text className="font-semibold text-white">
+              Sí, registrar
+            </Text>
+          )}
+        </Pressable>
+      </View>
+    </View>
+  </View>
+</Modal>
+
+          <Modal
+  visible={successModalVisible}
+  transparent
+  animationType="fade"
+  onRequestClose={() => setSuccessModalVisible(false)}
+>
+  <View className="flex-1 items-center justify-center bg-black/40 px-6">
+    <View
+      className="w-full max-w-[430px] rounded-2xl bg-white p-6"
+      style={{
+        shadowColor: '#000',
+        shadowOffset: {
+          width: 0,
+          height: 6,
+        },
+        shadowOpacity: 0.18,
+        shadowRadius: 16,
+        elevation: 10,
+      }}
+    >
+      {/* Ícono */}
+      <View className="items-center">
+        <View className="h-16 w-16 items-center justify-center rounded-full bg-green-100">
+          <Text className="text-3xl text-green-700">
+            ✓
+          </Text>
+        </View>
+      </View>
+
+      {/* Título */}
+      <Text className="mt-4 text-center text-xl font-bold text-admin-primary">
+        Reporte guardado
+      </Text>
+
+      {/* Mensaje */}
+      <Text className="mt-3 text-center text-sm leading-6 text-admin-muted">
+        El objeto{' '}
+        <Text className="font-semibold text-admin-text">
+          "{registeredObjectName}"
+        </Text>{' '}
+        fue registrado correctamente en UNISON Encuentra.
+      </Text>
+
+      <Text className="mt-2 text-center text-xs text-admin-muted">
+        El reporte ya se encuentra almacenado en el sistema.
+      </Text>
+
+      {/* Botón */}
+      <Pressable
+        onPress={() => setSuccessModalVisible(false)}
+        className="mt-6 items-center rounded-lg bg-admin-primary px-6 py-3"
+      >
+        <Text className="font-semibold text-white">
+          Entendido
+        </Text>
+      </Pressable>
+    </View>
+  </View>
+</Modal>
+    </View>
+  )
+}
+
+function ConfirmationRow({
+  label,
+  value,
+  last = false,
+}: {
+  label: string
+  value: string
+  last?: boolean
+}) {
+  return (
+    <View
+      className={
+        last
+          ? 'flex-row justify-between gap-4 py-2'
+          : 'flex-row justify-between gap-4 border-b border-neutral-200 py-2'
+      }
+    >
+      <Text className="text-sm text-admin-muted">
+        {label}
+      </Text>
+
+      <Text className="flex-1 text-right text-sm font-semibold text-admin-text">
+        {value}
+      </Text>
     </View>
   )
 }
