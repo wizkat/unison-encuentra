@@ -25,3 +25,11 @@ export const canResolveClaims = canManageItems
 export const canManageUsers = (user: User) => user.role === 'admin'
 
 export const isStudent = (user: User) => user.affiliation === 'student'
+
+const ROLE_LABELS: Record<Role, string> = {
+  admin: 'Administrador',
+  operator: 'Operador',
+  member: 'Miembro',
+}
+
+export const roleLabel = (user: User) => ROLE_LABELS[user.role]

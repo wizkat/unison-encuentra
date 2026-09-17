@@ -11,6 +11,7 @@ import { LostObjectForm } from '@/components/dashboard/LostObjectForm'
 import { ReportsTable } from '@/components/dashboard/ReportsTable'
 import { Sidebar } from '@/components/dashboard/Sidebar'
 import { Topbar } from '@/components/dashboard/Topbar'
+import { canManageItems, roleLabel } from '@/domain'
 import { useSession } from '@/providers/session-provider'
 import { useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -24,6 +25,14 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+
+const SECTION_LABELS: Record<string, string> = {
+  overview: 'Visión General',
+  lost: 'Perdidos',
+  found: 'Encontrados',
+  users: 'Usuarios',
+  settings: 'Configuración',
+}
 
 const toDateKey = (date: Date) =>
   `${date.getFullYear()}-${String(
@@ -68,6 +77,27 @@ export default function Dashboard() {
     useState('todas')
 
   const [date, setDate] = useState('')
+
+  const canManage = session
+    ? canManageItems(session.user)
+    : false
+
+  /*
+   * Solo el personal de la oficina reporta objetos.
+   * Si un alumno llega a esta pestaña (por ejemplo por
+   * un estado obsoleto), lo regresamos al listado.
+   */
+  useEffect(() => {
+    if (
+      !canManage &&
+      (activeNav === 'lost' ||
+        activeNav === 'found' ||
+        activeNav === 'users' ||
+        activeNav === 'settings')
+    ) {
+      setActiveNav('overview')
+    }
+  }, [canManage, activeNav])
 
   /**
    * Carga los datos reales desde Supabase.
@@ -269,6 +299,7 @@ export default function Dashboard() {
             >
               <Sidebar
                 active={activeNav}
+                canManageItems={canManage}
                 onSelect={(key) => {
                   setActiveNav(key)
                   setSidebarOpen(false)
@@ -290,6 +321,15 @@ export default function Dashboard() {
             userName={
               session?.user.displayName ??
               'Usuario'
+            }
+            roleLabel={
+              session
+                ? roleLabel(session.user)
+                : ''
+            }
+            sectionLabel={
+              SECTION_LABELS[activeNav] ??
+              activeNav
             }
             onProfilePress={
               handleProfilePress
@@ -379,7 +419,7 @@ export default function Dashboard() {
             </>
           )}
 
-          {activeNav === 'lost' && (
+          {activeNav === 'lost' && canManage && (
             <View>
               <Text className="mb-4 text-base text-admin-text">
                 PANEL DE ADMINISTRACIÓN:{' '}
@@ -404,7 +444,7 @@ export default function Dashboard() {
             </View>
           )}
 
-          {activeNav === 'found' && (
+          {activeNav === 'found' && canManage && (
             <View>
               <Text className="mb-4 text-base text-admin-text">
                 PANEL DE ADMINISTRACIÓN:{' '}
@@ -432,7 +472,7 @@ export default function Dashboard() {
             </View>
           )}
 
-          {activeNav === 'users' && (
+          {activeNav === 'users' && canManage && (
             <View>
               <Text className="mb-4 text-base text-admin-text">
                 PANEL DE ADMINISTRACIÓN:{' '}
@@ -459,7 +499,7 @@ export default function Dashboard() {
             </View>
           )}
 
-          {activeNav === 'settings' && (
+          {activeNav === 'settings' && canManage && (
             <View>
               <Text className="mb-4 text-base text-admin-text">
                 PANEL DE ADMINISTRACIÓN:{' '}

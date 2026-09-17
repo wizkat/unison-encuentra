@@ -1,19 +1,24 @@
 import { Pressable, Text, View } from 'react-native'
 
 const NAV_ITEMS = [
-  { key: 'overview', icon: '📊', label: 'Visión General' },
-  { key: 'lost', icon: '📦', label: 'Perdidos' },
-  { key: 'found', icon: '🤝', label: 'Encontrados' },
-  { key: 'users', icon: '👥', label: 'Usuarios' },
-  { key: 'settings', icon: '⚙️', label: 'Configuración' },
+  { key: 'overview', icon: '📊', label: 'Visión General', requiresManage: false },
+  { key: 'lost', icon: '📦', label: 'Perdidos', requiresManage: true },
+  { key: 'found', icon: '🤝', label: 'Encontrados', requiresManage: true },
+  { key: 'users', icon: '👥', label: 'Usuarios', requiresManage: true },
+  { key: 'settings', icon: '⚙️', label: 'Configuración', requiresManage: true },
 ] as const
 
 interface SidebarProps {
   active: string
   onSelect: (key: string) => void
+  canManageItems: boolean
 }
 
-export function Sidebar({ active, onSelect }: SidebarProps) {
+export function Sidebar({ active, onSelect, canManageItems }: SidebarProps) {
+  const visibleItems = NAV_ITEMS.filter(
+    (item) => !item.requiresManage || canManageItems,
+  )
+
   return (
     <View className="w-60 gap-6 border-r border-admin-border bg-white px-4 py-6">
       <View className="flex-row items-center gap-2">
@@ -28,7 +33,7 @@ export function Sidebar({ active, onSelect }: SidebarProps) {
           Acceso rápido
         </Text>
 
-        {NAV_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const isActive = item.key === active
           return (
             <Pressable

@@ -12,6 +12,8 @@ interface TopbarProps {
   showMenuButton: boolean
   showName: boolean
   userName: string
+  roleLabel: string
+  sectionLabel: string
   onProfilePress: () => void
 }
 
@@ -20,6 +22,8 @@ export function Topbar({
   showMenuButton,
   showName,
   userName,
+  roleLabel,
+  sectionLabel,
   onProfilePress,
 }: TopbarProps) {
   const [profileMenuOpen, setProfileMenuOpen] =
@@ -68,9 +72,9 @@ export function Topbar({
           ) : null}
 
           <Text className="text-xs text-admin-muted">
-            Dashboard {'>'} Administrador {'>'}{' '}
+            Dashboard {'>'} {roleLabel} {'>'}{' '}
             <Text className="font-semibold text-admin-text">
-              Reportes
+              {sectionLabel}
             </Text>
           </Text>
         </View>
