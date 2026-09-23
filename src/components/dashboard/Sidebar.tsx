@@ -1,9 +1,9 @@
 import { Image } from 'expo-image'
 import {
   GraduationCap,
-  HandHelping,
   LayoutDashboard,
   LogOut,
+  PackageCheck,
   PackageSearch,
   Settings,
   Users as UsersIcon,
@@ -20,8 +20,8 @@ const NAV_ITEMS: {
   requiresManage: boolean
 }[] = [
   { key: 'overview', icon: LayoutDashboard, label: 'Visión General', requiresManage: false },
-  { key: 'lost', icon: PackageSearch, label: 'Perdidos', requiresManage: true },
-  { key: 'found', icon: HandHelping, label: 'Encontrados', requiresManage: true },
+  { key: 'register', icon: PackageSearch, label: 'Registrar objeto', requiresManage: true },
+  { key: 'returned', icon: PackageCheck, label: 'Entregados', requiresManage: true },
   { key: 'users', icon: UsersIcon, label: 'Usuarios', requiresManage: true },
   { key: 'settings', icon: Settings, label: 'Configuración', requiresManage: true },
 ]

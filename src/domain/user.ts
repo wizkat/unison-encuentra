@@ -20,9 +20,12 @@ export interface User {
 export const canManageItems = (user: User) =>
   user.role === 'operator' || user.role === 'admin'
 
-export const canResolveClaims = canManageItems
-
 export const canManageUsers = (user: User) => user.role === 'admin'
+
+// Borrar un reporte es irreversible y afecta la evidencia de
+// custodia; a diferencia de editar o registrar una entrega, se
+// reserva a administradores.
+export const canDeleteItems = (user: User) => user.role === 'admin'
 
 export const isStudent = (user: User) => user.affiliation === 'student'
 

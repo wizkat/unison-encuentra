@@ -1,6 +1,13 @@
 import { Check, ChevronDown } from 'lucide-react-native'
-import { useState } from 'react'
-import { FlatList, Modal, Pressable, Text, View } from 'react-native'
+import { useRef, useState } from 'react'
+import {
+  FlatList,
+  Modal,
+  Pressable,
+  Text,
+  View,
+  type View as RNView,
+} from 'react-native'
 
 interface Option {
   label: string
@@ -14,55 +21,90 @@ interface SelectFieldProps {
   onChange: (value: string) => void
 }
 
+interface Anchor {
+  x: number
+  y: number
+  width: number
+}
+
 export function SelectField({ label, value, options, onChange }: SelectFieldProps) {
   const [open, setOpen] = useState(false)
+  const [anchor, setAnchor] = useState<Anchor | null>(null)
+  const triggerRef = useRef<RNView>(null)
   const selected = options.find((o) => o.value === value)
+
+  const handleOpen = () => {
+    // Se ancla justo debajo del campo (coordenadas de ventana) en vez
+    // de usar una hoja fija al fondo de la pantalla, que en web quedaba
+    // lejos del campo que se tocó.
+    triggerRef.current?.measureInWindow((x, y, width, height) => {
+      setAnchor({ x, y: y + height + 4, width })
+      setOpen(true)
+    })
+  }
 
   return (
     <View className="flex-1">
       <Text className="mb-1.5 text-xs font-semibold text-admin-muted">{label}</Text>
 
       <Pressable
-        onPress={() => setOpen(true)}
-        className="flex-row items-center justify-between rounded-md border border-admin-border bg-white px-3 py-2.5"
+        ref={triggerRef}
+        onPress={handleOpen}
+        className="flex-row items-center justify-between rounded-lg border border-admin-border bg-white px-3 py-2.5"
       >
         <Text className="text-sm text-admin-text">{selected?.label ?? 'Seleccionar'}</Text>
         <ChevronDown size={14} color="#7F8C8D" />
       </Pressable>
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable className="flex-1 justify-end bg-black/40" onPress={() => setOpen(false)}>
-          <View className="rounded-t-2xl bg-white p-2">
-            <FlatList
-              data={options}
-              keyExtractor={(item) => item.value}
-              renderItem={({ item }) => {
-                const isSelected = item.value === value
+      <Modal
+        visible={open && anchor !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOpen(false)}
+      >
+        <Pressable className="flex-1" onPress={() => setOpen(false)}>
+          {anchor ? (
+            <View
+              style={{
+                position: 'absolute',
+                top: anchor.y,
+                left: anchor.x,
+                width: Math.max(anchor.width, 200),
+                maxHeight: 280,
+              }}
+              className="overflow-hidden rounded-xl border border-admin-border bg-white shadow-md"
+            >
+              <FlatList
+                data={options}
+                keyExtractor={(item) => item.value}
+                renderItem={({ item }) => {
+                  const isSelected = item.value === value
 
-                return (
-                  <Pressable
-                    onPress={() => {
-                      onChange(item.value)
-                      setOpen(false)
-                    }}
-                    className={`flex-row items-center justify-between rounded-lg px-4 py-3 ${
-                      isSelected ? 'bg-admin-primaryLight' : ''
-                    }`}
-                  >
-                    <Text
-                      className={`text-sm ${
-                        isSelected ? 'font-semibold text-admin-primary' : 'text-admin-text'
+                  return (
+                    <Pressable
+                      onPress={() => {
+                        onChange(item.value)
+                        setOpen(false)
+                      }}
+                      className={`flex-row items-center justify-between px-4 py-3 ${
+                        isSelected ? 'bg-admin-primaryLight' : ''
                       }`}
                     >
-                      {item.label}
-                    </Text>
+                      <Text
+                        className={`text-sm ${
+                          isSelected ? 'font-semibold text-admin-primary' : 'text-admin-text'
+                        }`}
+                      >
+                        {item.label}
+                      </Text>
 
-                    {isSelected ? <Check size={16} color="#003366" /> : null}
-                  </Pressable>
-                )
-              }}
-            />
-          </View>
+                      {isSelected ? <Check size={16} color="#003366" /> : null}
+                    </Pressable>
+                  )
+                }}
+              />
+            </View>
+          ) : null}
         </Pressable>
       </Modal>
     </View>

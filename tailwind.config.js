@@ -6,24 +6,8 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        unison: {
-          50: '#EAF3FD',
-          100: '#D3E7FB',
-          200: '#A7CFF7',
-          300: '#7BB7F3',
-          400: '#4F9FEF',
-          500: '#208AEF',
-          600: '#0B63C5',
-          700: '#094C99',
-          800: '#07386E',
-          900: '#052646',
-        },
-        gold: {
-          400: '#F6C36B',
-          500: '#F2A93B',
-          600: '#D98E1F',
-        },
-        // 👇 Nuevo: paleta exacta del diseño de Web.rar, solo para el dashboard
+        // Paleta única de la app: usada por el dashboard, el detalle
+        // de objeto, el inicio de sesión y todo lo demás.
         admin: {
           primary: '#003366',
           primaryLight: '#E8F0FE',

@@ -7,17 +7,23 @@ import {
   type LocationOption,
 } from '@/adapters/supabase/item-repository'
 import { FilterCard } from '@/components/dashboard/FilterCard'
-import { LostObjectForm } from '@/components/dashboard/LostObjectForm'
+import { HandoverModal } from '@/components/dashboard/HandoverModal'
+import { RegisterObjectForm } from '@/components/dashboard/RegisterObjectForm'
 import { ReportsTable } from '@/components/dashboard/ReportsTable'
+import { ReturnedObjectsTable } from '@/components/dashboard/ReturnedObjectsTable'
 import { Sidebar } from '@/components/dashboard/Sidebar'
-import { canManageItems, roleLabel } from '@/domain'
+import { canDeleteItems, canManageItems, roleLabel } from '@/domain'
+import { notify } from '@/lib/alert'
 import { useSession } from '@/providers/session-provider'
 import { useRouter } from 'expo-router'
 import {
-  HandHelping,
+  ChevronLeft,
+  ChevronRight,
+  Construction,
   LayoutDashboard,
   Menu,
   Package,
+  PackageCheck,
   PackageSearch,
   RefreshCw,
   Settings,
@@ -27,7 +33,6 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   Text,
@@ -45,15 +50,15 @@ const SECTION_META: Record<
     title: 'Visión General',
     subtitle: 'Gestión de reportes',
   },
-  lost: {
+  register: {
     icon: PackageSearch,
-    title: 'Perdidos',
-    subtitle: 'Registrar objetos perdidos',
+    title: 'Registrar objeto',
+    subtitle: 'Registrar un objeto encontrado',
   },
-  found: {
-    icon: HandHelping,
-    title: 'Encontrados',
-    subtitle: 'Objetos encontrados',
+  returned: {
+    icon: PackageCheck,
+    title: 'Entregados',
+    subtitle: 'Objetos ya devueltos a su dueño',
   },
   users: {
     icon: UsersIcon,
@@ -94,6 +99,42 @@ function SectionHeader({
     </View>
   )
 }
+
+function ComingSoon({
+  icon: Icon,
+  title,
+  description,
+}: {
+  icon: LucideIcon
+  title: string
+  description: string
+}) {
+  return (
+    <View className="items-center rounded-2xl border border-admin-border bg-white px-8 py-16 shadow-sm">
+      <View className="h-14 w-14 items-center justify-center rounded-2xl bg-admin-primaryLight">
+        <Icon size={24} color="#003366" />
+      </View>
+
+      <Text className="mt-4 text-lg font-bold text-admin-text">
+        {title}
+      </Text>
+
+      <Text className="mt-2 max-w-sm text-center text-sm leading-6 text-admin-muted">
+        {description}
+      </Text>
+
+      <View className="mt-5 flex-row items-center gap-1.5 rounded-full bg-admin-bg px-3 py-1.5">
+        <Construction size={12} color="#7F8C8D" />
+        <Text className="text-xs font-semibold text-admin-muted">
+          En desarrollo
+        </Text>
+      </View>
+    </View>
+  )
+}
+
+const PAGE_SIZE = 10
+const AUTO_RELOAD_MS = 30000
 
 const toDateKey = (date: Date) =>
   `${date.getFullYear()}-${String(
@@ -139,8 +180,17 @@ export default function Dashboard() {
 
   const [date, setDate] = useState('')
 
+  const [page, setPage] = useState(1)
+
+  const [handoverTarget, setHandoverTarget] =
+    useState<DashboardObject | null>(null)
+
   const canManage = session
     ? canManageItems(session.user)
+    : false
+
+  const isAdmin = session
+    ? canDeleteItems(session.user)
     : false
 
   /*
@@ -151,8 +201,8 @@ export default function Dashboard() {
   useEffect(() => {
     if (
       !canManage &&
-      (activeNav === 'lost' ||
-        activeNav === 'found' ||
+      (activeNav === 'register' ||
+        activeNav === 'returned' ||
         activeNav === 'users' ||
         activeNav === 'settings')
     ) {
@@ -161,29 +211,35 @@ export default function Dashboard() {
   }, [canManage, activeNav])
 
   /**
-   * Carga los datos reales desde Supabase.
+   * Trae objetos, categorías y ubicaciones desde Supabase.
+   */
+  const fetchDashboardData = useCallback(async () => {
+    const [items, cats, locs] = await Promise.all([
+      getObjects(),
+      getCategories(),
+      getLocations(),
+    ])
+
+    setAllItems(items)
+    setCategories(cats)
+    setLocations(locs)
+  }, [])
+
+  /**
+   * Carga manual: muestra el spinner grande y avisa si algo falla.
+   * La usan el botón "Actualizar" y la carga inicial.
    */
   const loadDashboard = useCallback(async () => {
     try {
       setLoading(true)
-
-      const [items, cats, locs] =
-        await Promise.all([
-          getObjects(),
-          getCategories(),
-          getLocations(),
-        ])
-
-      setAllItems(items)
-      setCategories(cats)
-      setLocations(locs)
+      await fetchDashboardData()
     } catch (error) {
       console.error(
         '[DASHBOARD] Error cargando información:',
         error,
       )
 
-      Alert.alert(
+      notify(
         'Error',
         error instanceof Error
           ? error.message
@@ -192,11 +248,29 @@ export default function Dashboard() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [fetchDashboardData])
 
   useEffect(() => {
     void loadDashboard()
   }, [loadDashboard])
+
+  /**
+   * Auto-actualización silenciosa: refresca los datos en segundo
+   * plano cada AUTO_RELOAD_MS sin tocar el spinner ni interrumpir
+   * con una alerta si una vuelta falla (la siguiente lo reintenta).
+   */
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchDashboardData().catch((error) => {
+        console.error(
+          '[DASHBOARD] Error en auto-actualización:',
+          error,
+        )
+      })
+    }, AUTO_RELOAD_MS)
+
+    return () => clearInterval(interval)
+  }, [fetchDashboardData])
 
   /**
    * Opciones del filtro de categorías.
@@ -291,6 +365,28 @@ export default function Dashboard() {
     date,
   ])
 
+  // Si cambian los filtros (o llega menos datos tras un reload),
+  // regresa a la primera página en vez de dejar una vacía.
+  useEffect(() => {
+    setPage(1)
+  }, [search, category, location, date])
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filtered.length / PAGE_SIZE),
+  )
+
+  const currentPage = Math.min(page, totalPages)
+
+  const paginated = useMemo(
+    () =>
+      filtered.slice(
+        (currentPage - 1) * PAGE_SIZE,
+        currentPage * PAGE_SIZE,
+      ),
+    [filtered, currentPage],
+  )
+
   /**
  * Abre el detalle del reporte.
  */
@@ -301,10 +397,17 @@ export default function Dashboard() {
     router.push(`/item/${item.objectId}`)
   }
 
+  const handleClearFilters = () => {
+    setSearch('')
+    setCategory('todas')
+    setLocation('todas')
+    setDate('')
+  }
+
   const handleEdit = (
     item: DashboardObject,
   ) => {
-    router.push(`/item/${item.objectId}`)
+    router.push(`/item/${item.objectId}?edit=1`)
   }
 
   /**
@@ -316,15 +419,20 @@ export default function Dashboard() {
   const handleDelete = (
     item: DashboardObject,
   ) => {
-    Alert.alert(
+    notify(
       'Eliminar reporte',
       `La eliminación de "${item.title}" todavía no está habilitada.`,
-      [
-        {
-          text: 'Entendido',
-        },
-      ],
     )
+  }
+
+  const handleHandover = (item: DashboardObject) => {
+    setHandoverTarget(item)
+  }
+
+  const handleHandoverSuccess = () => {
+    setHandoverTarget(null)
+    void fetchDashboardData()
+    notify('Entrega registrada', 'El objeto ya fue entregado.')
   }
 
   const activeSection =
@@ -439,7 +547,7 @@ export default function Dashboard() {
                   }
                   date={date}
                   onDateChange={setDate}
-                  onFilter={() => {}}
+                  onClear={handleClearFilters}
                 />
 
                 {loading ? (
@@ -455,18 +563,24 @@ export default function Dashboard() {
                 ) : (
                   <>
                     <View className="mb-3 flex-row items-center justify-between">
-                      <Text className="text-sm text-admin-muted">
-                        {filtered.length}{' '}
-                        {filtered.length === 1
-                          ? 'reporte encontrado'
-                          : 'reportes encontrados'}
-                      </Text>
+                      <View>
+                        <Text className="text-sm text-admin-muted">
+                          {filtered.length}{' '}
+                          {filtered.length === 1
+                            ? 'reporte encontrado'
+                            : 'reportes encontrados'}
+                        </Text>
+
+                        <Text className="text-[11px] text-admin-muted">
+                          Se actualiza solo cada 30s
+                        </Text>
+                      </View>
 
                       <Pressable
                         onPress={() =>
                           void loadDashboard()
                         }
-                        className="flex-row items-center gap-1.5 rounded-md border border-admin-primary px-3 py-2"
+                        className="flex-row items-center gap-1.5 rounded-lg border border-admin-primary px-3 py-2 active:opacity-70"
                       >
                         <RefreshCw size={13} color="#003366" />
 
@@ -477,18 +591,67 @@ export default function Dashboard() {
                     </View>
 
                     <ReportsTable
-                      items={filtered}
+                      items={paginated}
+                      canManage={canManage}
+                      isAdmin={isAdmin}
                       onView={handleView}
                       onEdit={handleEdit}
                       onDelete={handleDelete}
+                      onHandover={handleHandover}
                     />
+
+                    {filtered.length > 0 ? (
+                      <View className="mt-4 flex-row items-center justify-between">
+                        <Text className="text-xs text-admin-muted">
+                          Página {currentPage} de {totalPages}
+                        </Text>
+
+                        <View className="flex-row items-center gap-2">
+                          <Pressable
+                            onPress={() =>
+                              setPage((p) => Math.max(1, p - 1))
+                            }
+                            disabled={currentPage === 1}
+                            className={`flex-row items-center gap-1 rounded-lg border border-admin-border px-3 py-2 ${
+                              currentPage === 1
+                                ? 'opacity-40'
+                                : 'active:opacity-70'
+                            }`}
+                          >
+                            <ChevronLeft size={14} color="#2C3E50" />
+                            <Text className="text-xs font-semibold text-admin-text">
+                              Anterior
+                            </Text>
+                          </Pressable>
+
+                          <Pressable
+                            onPress={() =>
+                              setPage((p) =>
+                                Math.min(totalPages, p + 1),
+                              )
+                            }
+                            disabled={currentPage === totalPages}
+                            className={`flex-row items-center gap-1 rounded-lg border border-admin-border px-3 py-2 ${
+                              currentPage === totalPages
+                                ? 'opacity-40'
+                                : 'active:opacity-70'
+                            }`}
+                          >
+                            <Text className="text-xs font-semibold text-admin-text">
+                              Siguiente
+                            </Text>
+                            <ChevronRight size={14} color="#2C3E50" />
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : null}
                   </>
                 )}
               </View>
             </>
           )}
 
-          {activeNav === 'lost' && canManage && (
+          {activeNav === 'register' && canManage && (
             <View>
               <SectionHeader
                 icon={activeSection.icon}
@@ -496,27 +659,27 @@ export default function Dashboard() {
                 subtitle={activeSection.subtitle}
               />
 
-              <View className="rounded-xl border border-admin-border bg-white p-6">
+              <View className="rounded-2xl border border-admin-border bg-white p-6 shadow-sm">
                 <View className="mb-1 flex-row items-center gap-2">
                   <Package size={18} color="#003366" />
 
                   <Text className="text-xl font-bold text-admin-primary">
-                    Registrar objeto perdido
+                    Registrar objeto encontrado
                   </Text>
                 </View>
 
                 <Text className="mb-6 mt-2 text-sm text-admin-muted">
-                  Registra un reporte de un
-                  objeto perdido dentro de la
+                  Registra un objeto que alguien encontró y
+                  entregó en la oficina, dentro de la
                   Universidad de Sonora.
                 </Text>
 
-                <LostObjectForm />
+                <RegisterObjectForm />
               </View>
             </View>
           )}
 
-          {activeNav === 'found' && canManage && (
+          {activeNav === 'returned' && canManage && (
             <View>
               <SectionHeader
                 icon={activeSection.icon}
@@ -524,26 +687,7 @@ export default function Dashboard() {
                 subtitle={activeSection.subtitle}
               />
 
-              <View className="rounded-xl border border-admin-border bg-white p-8">
-                <View className="flex-row items-center gap-2">
-                  <HandHelping size={18} color="#003366" />
-
-                  <Text className="text-xl font-bold text-admin-primary">
-                    Objetos encontrados
-                  </Text>
-                </View>
-
-                <Text className="mt-3 text-sm text-admin-muted">
-                  El registro y gestión de
-                  objetos encontrados se
-                  implementará en esta sección.
-                </Text>
-
-                <Text className="mt-6 text-sm text-admin-muted">
-                  Esta sección se encuentra en
-                  desarrollo.
-                </Text>
-              </View>
+              <ReturnedObjectsTable />
             </View>
           )}
 
@@ -555,25 +699,11 @@ export default function Dashboard() {
                 subtitle={activeSection.subtitle}
               />
 
-              <View className="rounded-xl border border-admin-border bg-white p-8">
-                <View className="flex-row items-center gap-2">
-                  <UsersIcon size={18} color="#003366" />
-
-                  <Text className="text-xl font-bold text-admin-primary">
-                    Usuarios
-                  </Text>
-                </View>
-
-                <Text className="mt-3 text-sm text-admin-muted">
-                  Aquí se administrarán los
-                  usuarios de Encuentra UNISON.
-                </Text>
-
-                <Text className="mt-6 text-sm text-admin-muted">
-                  Esta sección se encuentra en
-                  desarrollo.
-                </Text>
-              </View>
+              <ComingSoon
+                icon={UsersIcon}
+                title="Usuarios"
+                description="Aquí se administrarán los usuarios de UNISON Encuentra."
+              />
             </View>
           )}
 
@@ -585,29 +715,22 @@ export default function Dashboard() {
                 subtitle={activeSection.subtitle}
               />
 
-              <View className="rounded-xl border border-admin-border bg-white p-8">
-                <View className="flex-row items-center gap-2">
-                  <Settings size={18} color="#003366" />
-
-                  <Text className="text-xl font-bold text-admin-primary">
-                    Configuración
-                  </Text>
-                </View>
-
-                <Text className="mt-3 text-sm text-admin-muted">
-                  Aquí se mostrarán las opciones
-                  de configuración del sistema.
-                </Text>
-
-                <Text className="mt-6 text-sm text-admin-muted">
-                  Esta sección se encuentra en
-                  desarrollo.
-                </Text>
-              </View>
+              <ComingSoon
+                icon={Settings}
+                title="Configuración"
+                description="Aquí se mostrarán las opciones de configuración del sistema."
+              />
             </View>
           )}
         </ScrollView>
       </View>
+
+      <HandoverModal
+        objectId={handoverTarget?.objectId ?? null}
+        objectTitle={handoverTarget?.title ?? ''}
+        onClose={() => setHandoverTarget(null)}
+        onSuccess={handleHandoverSuccess}
+      />
     </View>
   )
 }

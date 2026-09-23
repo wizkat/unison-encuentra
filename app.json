@@ -35,7 +35,15 @@
           "imageWidth": 76
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "UNISON Encuentra usa tu galería para adjuntar una foto del objeto.",
+          "cameraPermission": "UNISON Encuentra usa la cámara para tomar una foto del objeto.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

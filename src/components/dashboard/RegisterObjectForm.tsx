@@ -1,15 +1,19 @@
 import {
-    createLostObject,
+    createFoundObject,
     getCategories,
     getLocations,
     type CategoryOption,
     type LocationOption,
 } from '@/adapters/supabase/item-repository'
-import { CalendarDays, CheckCircle2, Package } from 'lucide-react-native'
+import {
+    uploadObjectPhoto,
+    type PreparedPhoto,
+} from '@/adapters/supabase/photo-repository'
+import { notify } from '@/lib/alert'
+import { CalendarDays, Camera, CheckCircle2, Images, Package, X } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import {
     ActivityIndicator,
-    Alert,
     Modal,
     Platform,
     Pressable,
@@ -21,8 +25,36 @@ import {
 import DateTimePicker, {
   DateTimePickerEvent,
 } from '@react-native-community/datetimepicker'
+import { Image } from 'expo-image'
+import * as ImagePicker from 'expo-image-picker'
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 
-export function LostObjectForm() {
+const PHOTO_MAX_WIDTH = 1200
+const PHOTO_QUALITY = 0.7
+
+async function prepareImage(uri: string): Promise<PreparedPhoto> {
+  const context = ImageManipulator.manipulate(uri)
+  context.resize({ width: PHOTO_MAX_WIDTH })
+  const rendered = await context.renderAsync()
+
+  const result = await rendered.saveAsync({
+    format: SaveFormat.JPEG,
+    compress: PHOTO_QUALITY,
+    base64: true,
+  })
+
+  if (!result.base64) {
+    throw new Error('No se pudo procesar la imagen.')
+  }
+
+  return {
+    base64: result.base64,
+    width: result.width,
+    height: result.height,
+  }
+}
+
+export function RegisterObjectForm() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [color, setColor] = useState('')
@@ -51,7 +83,11 @@ export function LostObjectForm() {
   const [confirmationModalVisible, setConfirmationModalVisible] =
   useState(false)
 
-
+  const [photoPreviewUri, setPhotoPreviewUri] = useState('')
+  const [preparedPhoto, setPreparedPhoto] = useState<PreparedPhoto | null>(
+    null,
+  )
+  const [preparingPhoto, setPreparingPhoto] = useState(false)
 
   useEffect(() => {
     async function loadCatalogs() {
@@ -71,7 +107,7 @@ export function LostObjectForm() {
             ? error.message
             : 'No se pudieron cargar los catálogos.'
 
-        Alert.alert('Error', message)
+        notify('Error', message)
       } finally {
         setLoadingCatalogs(false)
       }
@@ -90,6 +126,74 @@ export function LostObjectForm() {
     setEventDate('')
     setCategoryId('')
     setLocationId('')
+    setPhotoPreviewUri('')
+    setPreparedPhoto(null)
+  }
+
+  const handlePickedAsset = async (
+    asset: ImagePicker.ImagePickerAsset,
+  ) => {
+    try {
+      setPreparingPhoto(true)
+      const photo = await prepareImage(asset.uri)
+      setPreparedPhoto(photo)
+      setPhotoPreviewUri(`data:image/jpeg;base64,${photo.base64}`)
+    } catch (error) {
+      notify(
+        'No se pudo procesar la foto',
+        error instanceof Error ? error.message : 'Inténtalo de nuevo.',
+      )
+    } finally {
+      setPreparingPhoto(false)
+    }
+  }
+
+  const handleTakePhoto = async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync()
+
+    if (!permission.granted) {
+      notify(
+        'Permiso necesario',
+        'Activa el permiso de cámara para tomar una foto.',
+      )
+      return
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      quality: 1,
+    })
+
+    if (!result.canceled && result.assets[0]) {
+      await handlePickedAsset(result.assets[0])
+    }
+  }
+
+  const handlePickFromGallery = async () => {
+    const permission =
+      await ImagePicker.requestMediaLibraryPermissionsAsync()
+
+    if (!permission.granted) {
+      notify(
+        'Permiso necesario',
+        'Activa el permiso de galería para elegir una foto.',
+      )
+      return
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 1,
+    })
+
+    if (!result.canceled && result.assets[0]) {
+      await handlePickedAsset(result.assets[0])
+    }
+  }
+
+  const removePhoto = () => {
+    setPhotoPreviewUri('')
+    setPreparedPhoto(null)
   }
 
 
@@ -167,7 +271,7 @@ const handleDateChange = (
 
     if (!eventDate.trim()) {
       throw new Error(
-        'La fecha en que se perdió el objeto es obligatoria.',
+        'La fecha en que se encontró el objeto es obligatoria.',
       )
     }
 
@@ -195,7 +299,7 @@ const handleDateChange = (
         ? error.message
         : 'Revisa la información del formulario.'
 
-    Alert.alert(
+    notify(
       'Revisa el formulario',
       message,
     )
@@ -215,7 +319,7 @@ const confirmSubmit = async () => {
       `${eventDate}T00:00:00`,
     )
 
-    const result = await createLostObject({
+    const result = await createFoundObject({
       title,
       description,
       categoryId,
@@ -231,9 +335,21 @@ const confirmSubmit = async () => {
     // después de que Supabase respondió correctamente.
     setConfirmationModalVisible(false)
 
-    setSuccessMessage(
-      `El reporte "${result.title}" fue registrado correctamente.`,
-    )
+    let message = `El reporte "${result.title}" fue registrado correctamente.`
+
+    // El objeto ya existe; si la foto falla no deshacemos el
+    // registro, solo avisamos para que se agregue después.
+    if (preparedPhoto) {
+      try {
+        await uploadObjectPhoto(result.objectId, preparedPhoto)
+      } catch (photoError) {
+        console.error('[LOST OBJECT FORM] Error subiendo foto:', photoError)
+        message +=
+          ' La foto no se pudo subir; puedes intentarlo de nuevo más tarde.'
+      }
+    }
+
+    setSuccessMessage(message)
 
     setRegisteredObjectName(result.title)
     setSuccessModalVisible(true)
@@ -245,7 +361,7 @@ const confirmSubmit = async () => {
         ? error.message
         : 'No fue posible registrar el objeto.'
 
-    Alert.alert(
+    notify(
       'No se pudo registrar',
       message,
     )
@@ -358,7 +474,7 @@ const confirmSubmit = async () => {
       {/* Fecha */}
 <View>
   <Text className="mb-2 font-medium text-admin-text">
-    Fecha en que se perdió *
+    Fecha en que se encontró *
   </Text>
 
   {Platform.OS === 'web' ? (
@@ -529,6 +645,56 @@ const confirmSubmit = async () => {
         />
       </View>
 
+      {/* Foto */}
+      <View>
+        <Text className="mb-2 font-medium text-admin-text">
+          Foto del objeto (opcional)
+        </Text>
+
+        {photoPreviewUri ? (
+          <View className="flex-row items-start gap-3">
+            <Image
+              source={{ uri: photoPreviewUri }}
+              style={{ width: 96, height: 96, borderRadius: 12 }}
+              contentFit="cover"
+            />
+
+            <Pressable
+              onPress={removePhoto}
+              className="flex-row items-center gap-1.5 rounded-lg border border-admin-border bg-white px-3 py-2"
+            >
+              <X size={14} color="#7F8C8D" />
+              <Text className="text-sm text-admin-text">Quitar</Text>
+            </Pressable>
+          </View>
+        ) : preparingPhoto ? (
+          <View className="flex-row items-center gap-2 py-2">
+            <ActivityIndicator color="#003366" size="small" />
+            <Text className="text-sm text-admin-muted">
+              Procesando foto...
+            </Text>
+          </View>
+        ) : (
+          <View className="flex-row flex-wrap gap-3">
+            <Pressable
+              onPress={() => void handleTakePhoto()}
+              className="flex-row items-center gap-2 rounded-lg border border-admin-border bg-white px-4 py-3"
+            >
+              <Camera size={16} color="#003366" />
+              <Text className="text-admin-text">Tomar foto</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => void handlePickFromGallery()}
+              className="flex-row items-center gap-2 rounded-lg border border-admin-border bg-white px-4 py-3"
+            >
+              <Images size={16} color="#003366" />
+              <Text className="text-admin-text">Elegir de galería</Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+
       {/* Botón */}
       <View className="flex-row justify-end">
         <Pressable
@@ -553,7 +719,7 @@ const confirmSubmit = async () => {
             </View>
           ) : (
             <Text className="font-semibold text-white">
-              Registrar objeto perdido
+              Registrar objeto encontrado
             </Text>
           )}
         </Pressable>
@@ -590,7 +756,7 @@ const confirmSubmit = async () => {
       </View>
 
       <Text className="text-xl font-bold text-admin-primary">
-        Registrar objeto perdido
+        Registrar objeto encontrado
       </Text>
 
       <Text className="mt-2 text-sm leading-6 text-admin-muted">

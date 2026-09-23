@@ -7,9 +7,6 @@ type ObjectInsert =
 type ObjectStatus =
   Database['public']['Enums']['object_status']
 
-type ReportType =
-  Database['public']['Enums']['report_type']
-
 export interface CategoryOption {
   categoryId: string
   categoryName: string
@@ -25,7 +22,7 @@ export interface LocationOption {
   description: string | null
 }
 
-export interface CreateLostObjectInput {
+export interface CreateObjectInput {
   title: string
   description: string
   categoryId: string
@@ -41,6 +38,40 @@ export interface CreateLostObjectInput {
 export interface CreatedObject {
   objectId: string
   title: string
+}
+
+export interface UpdateObjectInput {
+  title: string
+  description: string
+  categoryId: string
+  locationId: string
+  eventDate: Date
+
+  color?: string
+  brand?: string
+  model?: string
+  observations?: string
+}
+
+/**
+ * El registro completo de un objeto, tal como lo ve el operador
+ * que lo gestiona — a diferencia de DashboardObject (que viene de
+ * objects_public, una proyección deliberadamente incompleta para
+ * el catálogo). Es lo que necesita precargar el formulario de
+ * edición.
+ */
+export interface FullObject {
+  objectId: string
+  title: string
+  description: string
+  color: string | null
+  brand: string | null
+  model: string | null
+  observations: string | null
+  categoryId: string
+  locationId: string
+  eventDate: Date
+  status: ObjectStatus
 }
 
 export interface DashboardObject {
@@ -60,13 +91,35 @@ export interface DashboardObject {
   floor: string | null
   room: string | null
 
-  reportType: ReportType
   status: ObjectStatus
 
   eventDate: Date
   createdAt: Date
 
   isMine: boolean
+}
+
+/**
+ * Un objeto ya entregado: información del objeto + a quién se le
+ * entregó. De solo lectura — un objeto en este estado no se edita.
+ */
+export interface ReturnedObject {
+  objectId: string
+  title: string
+  description: string
+  color: string | null
+  brand: string | null
+  model: string | null
+
+  categoryName: string
+  campus: string
+  building: string
+
+  eventDate: Date
+  returnedAt: Date
+
+  returnedTo: string
+  handoverNote: string
 }
 
 /**
@@ -145,7 +198,7 @@ export async function getLocations(): Promise<LocationOption[]> {
  * Obtiene los reportes reales visibles para el usuario.
  *
  * Se utiliza objects_public porque la vista ya contiene
- * categoría, campus, edificio, tipo y estado del reporte.
+ * categoría, campus, edificio y estado del reporte.
  */
 export async function getObjects(): Promise<DashboardObject[]> {
   console.log('[ITEMS] Cargando reportes reales...')
@@ -164,7 +217,6 @@ export async function getObjects(): Promise<DashboardObject[]> {
       location_id,
       campus,
       building,
-      report_type,
       status,
       event_date,
       created_at,
@@ -195,7 +247,6 @@ export async function getObjects(): Promise<DashboardObject[]> {
       (item) =>
         item.object_id !== null &&
         item.title !== null &&
-        item.report_type !== null &&
         item.status !== null &&
         item.event_date !== null &&
         item.created_at !== null,
@@ -232,7 +283,6 @@ export async function getObjects(): Promise<DashboardObject[]> {
       floor: null,
       room: null,
 
-      reportType: item.report_type as ReportType,
       status: item.status as ObjectStatus,
 
       eventDate: new Date(item.event_date!),
@@ -265,7 +315,6 @@ export async function getObjectById(
       location_id,
       campus,
       building,
-      report_type,
       status,
       event_date,
       created_at,
@@ -289,7 +338,6 @@ export async function getObjectById(
     !data ||
     !data.object_id ||
     !data.title ||
-    !data.report_type ||
     !data.status ||
     !data.event_date ||
     !data.created_at
@@ -327,7 +375,6 @@ export async function getObjectById(
     floor: null,
     room: null,
 
-    reportType: data.report_type,
     status: data.status,
 
     eventDate: new Date(data.event_date),
@@ -338,10 +385,181 @@ export async function getObjectById(
 }
 
 /**
- * Registra un nuevo reporte de objeto perdido.
+ * Objetos ya entregados, con quién los recibió. Viene de
+ * objects_returned, una vista que hereda las políticas RLS de la
+ * tabla base: para quien no es operador, no devuelve nada.
  */
-export async function createLostObject(
-  input: CreateLostObjectInput,
+export async function getReturnedObjects(): Promise<ReturnedObject[]> {
+  const { data, error } = await supabase
+    .from('objects_returned')
+    .select(`
+      object_id,
+      title,
+      description,
+      color,
+      brand,
+      model,
+      category_label,
+      campus,
+      building,
+      event_date,
+      concluded_at,
+      returned_to,
+      handover_note
+    `)
+    .order('concluded_at', { ascending: false })
+
+  if (error) {
+    console.error('[ITEMS] Error cargando objetos entregados:', error)
+    throw new Error('No se pudieron cargar los objetos entregados.')
+  }
+
+  return (data ?? [])
+    .filter(
+      (item) =>
+        item.object_id !== null &&
+        item.title !== null &&
+        item.concluded_at !== null &&
+        item.event_date !== null &&
+        item.returned_to !== null &&
+        item.handover_note !== null,
+    )
+    .map((item) => ({
+      objectId: item.object_id as string,
+      title: item.title as string,
+      description: item.description ?? '',
+
+      color: item.color,
+      brand: item.brand,
+      model: item.model,
+
+      categoryName: item.category_label ?? 'Sin categoría',
+      campus: item.campus ?? 'Sin campus',
+      building: item.building ?? 'Sin ubicación',
+
+      eventDate: new Date(item.event_date as string),
+      returnedAt: new Date(item.concluded_at as string),
+
+      returnedTo: item.returned_to as string,
+      handoverNote: item.handover_note as string,
+    }))
+}
+
+/**
+ * El registro completo de un objeto, leído de la tabla base (no
+ * de objects_public, que ni siquiera trae observations). Requiere
+ * ser el operador que lo reportó o cualquier operador — lo hace
+ * cumplir la política RLS, esto solo pide las columnas.
+ */
+export async function getFullObjectById(
+  objectId: string,
+): Promise<FullObject | null> {
+  const { data, error } = await supabase
+    .from('objects')
+    .select(`
+      object_id,
+      title,
+      description,
+      color,
+      brand,
+      model,
+      observations,
+      category_id,
+      location_id,
+      event_date,
+      status
+    `)
+    .eq('object_id', objectId)
+    .maybeSingle()
+
+  if (error) {
+    console.error('[ITEMS] Error cargando objeto para editar:', error)
+    throw new Error('No se pudo cargar el objeto.')
+  }
+
+  if (!data) {
+    return null
+  }
+
+  return {
+    objectId: data.object_id,
+    title: data.title,
+    description: data.description,
+    color: data.color,
+    brand: data.brand,
+    model: data.model,
+    observations: data.observations,
+    categoryId: String(data.category_id),
+    locationId: String(data.location_id),
+    eventDate: new Date(data.event_date),
+    status: data.status,
+  }
+}
+
+/**
+ * Actualiza los datos descriptivos de un objeto ya registrado.
+ * status no se toca aquí: sigue su propio camino a través de
+ * mark_object_returned.
+ */
+export async function updateObject(
+  objectId: string,
+  input: UpdateObjectInput,
+): Promise<void> {
+  const title = input.title.trim()
+  const description = input.description.trim()
+
+  if (!title) {
+    throw new Error('El nombre del objeto es obligatorio.')
+  }
+
+  if (!description) {
+    throw new Error('La descripción del objeto es obligatoria.')
+  }
+
+  if (!input.categoryId) {
+    throw new Error('Debes seleccionar una categoría.')
+  }
+
+  if (!input.locationId) {
+    throw new Error('Debes seleccionar una ubicación.')
+  }
+
+  if (
+    !(input.eventDate instanceof Date) ||
+    Number.isNaN(input.eventDate.getTime())
+  ) {
+    throw new Error('La fecha del objeto no es válida.')
+  }
+
+  console.log('[ITEMS] Actualizando objeto:', objectId)
+
+  const { error } = await supabase
+    .from('objects')
+    .update({
+      title,
+      description,
+      color: input.color?.trim() || null,
+      brand: input.brand?.trim() || null,
+      model: input.model?.trim() || null,
+      observations: input.observations?.trim() || null,
+      category_id: Number(input.categoryId),
+      location_id: Number(input.locationId),
+      event_date: input.eventDate.toISOString(),
+    })
+    .eq('object_id', objectId)
+
+  if (error) {
+    console.error('[ITEMS] Error actualizando objeto:', error)
+    throw new Error(`No se pudo actualizar el objeto: ${error.message}`)
+  }
+}
+
+/**
+ * Registra un objeto que alguien encontró y entregó en la oficina.
+ * Es el único punto de entrada de objetos al sistema.
+ */
+export async function createFoundObject(
+  input: CreateObjectInput,
 ): Promise<CreatedObject> {
   // ----------------------------------------------------------
   // 1. Validaciones
@@ -417,8 +635,6 @@ export async function createLostObject(
   // ----------------------------------------------------------
 
   const objectToInsert: ObjectInsert = {
-    report_type: 'lost',
-
     title,
     description,
 
@@ -437,7 +653,7 @@ export async function createLostObject(
   }
 
   console.log(
-    '[ITEMS] Registrando objeto perdido...',
+    '[ITEMS] Registrando objeto encontrado...',
   )
 
   // ----------------------------------------------------------
@@ -469,5 +685,44 @@ export async function createLostObject(
   return {
     objectId: String(data.object_id),
     title: data.title,
+  }
+}
+
+/**
+ * Registra la entrega en persona de un objeto encontrado: quién lo
+ * recibió y cómo se verificó, anotado directamente en el objeto
+ * para que cualquier operador vea el historial en un cambio de
+ * turno. Sin ningún paso de reclamo previo: el alumno se presenta,
+ * el operador lo verifica, y aquí se registra.
+ */
+export async function markObjectReturned(
+  objectId: string,
+  recipient: string,
+  note: string,
+): Promise<void> {
+  const trimmedRecipient = recipient.trim()
+  const trimmedNote = note.trim()
+
+  if (trimmedRecipient.length < 3) {
+    throw new Error('Especifica a quién se le entregó el objeto.')
+  }
+
+  if (trimmedNote.length < 10) {
+    throw new Error(
+      'Describe cómo se verificó (mínimo 10 caracteres).',
+    )
+  }
+
+  console.log('[ITEMS] Registrando entrega:', objectId)
+
+  const { error } = await supabase.rpc('mark_object_returned', {
+    p_object_id: objectId,
+    p_recipient: trimmedRecipient,
+    p_note: trimmedNote,
+  })
+
+  if (error) {
+    console.error('[ITEMS] Error registrando entrega:', error)
+    throw new Error(`No se pudo registrar la entrega: ${error.message}`)
   }
 }

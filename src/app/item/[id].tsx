@@ -1,7 +1,19 @@
 import {
+  getFullObjectById,
   getObjectById,
+  markObjectReturned,
   type DashboardObject,
+  type FullObject,
 } from '@/adapters/supabase/item-repository'
+import {
+  listObjectPhotos,
+  type ObjectPhoto,
+} from '@/adapters/supabase/photo-repository'
+import { EditObjectForm } from '@/components/dashboard/EditObjectForm'
+import { canManageItems } from '@/domain'
+import { notify } from '@/lib/alert'
+import { useSession } from '@/providers/session-provider'
+import { Image } from 'expo-image'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import {
   AlertTriangle,
@@ -10,17 +22,18 @@ import {
   MapPin,
   Package,
   Palette,
+  Pencil,
   SearchX,
   Tag,
   type LucideIcon,
 } from 'lucide-react-native'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -80,10 +93,11 @@ function statusInfo(
 }
 
 export default function ItemDetail() {
-  const { id } =
-    useLocalSearchParams<{ id: string }>()
+  const { id, edit } =
+    useLocalSearchParams<{ id: string; edit?: string }>()
 
   const router = useRouter()
+  const { session } = useSession()
 
   const [item, setItem] =
     useState<DashboardObject | null>(null)
@@ -93,6 +107,26 @@ export default function ItemDetail() {
 
   const [errorMessage, setErrorMessage] =
     useState<string | null>(null)
+
+  const [handoverFormOpen, setHandoverFormOpen] =
+    useState(false)
+
+  const [handoverRecipient, setHandoverRecipient] =
+    useState('')
+
+  const [handoverNote, setHandoverNote] =
+    useState('')
+
+  const [handoverSubmitting, setHandoverSubmitting] =
+    useState(false)
+
+  const [photos, setPhotos] = useState<ObjectPhoto[]>([])
+
+  const [editMode, setEditMode] = useState(false)
+  const [editingObject, setEditingObject] = useState<FullObject | null>(
+    null,
+  )
+  const [editLoading, setEditLoading] = useState(false)
 
   useEffect(() => {
     if (!id) {
@@ -140,11 +174,141 @@ export default function ItemDetail() {
     }
   }, [id])
 
-  const handleClaim = () => {
-    Alert.alert(
-      'Solicitar recuperación',
-      'El flujo de reclamaciones se conectará en una siguiente etapa.',
-    )
+  useEffect(() => {
+    if (!item) {
+      setPhotos([])
+      return
+    }
+
+    let mounted = true
+
+    const loadPhotos = async () => {
+      try {
+        const canManage = session
+          ? canManageItems(session.user) || item.isMine
+          : false
+
+        const result = await listObjectPhotos(item.objectId, canManage)
+
+        if (mounted) {
+          setPhotos(result)
+        }
+      } catch (error) {
+        console.error('[ITEM DETAIL] Error cargando fotos:', error)
+      }
+    }
+
+    void loadPhotos()
+
+    return () => {
+      mounted = false
+    }
+  }, [item, session])
+
+  const handleMarkReturned = async () => {
+    if (!id) {
+      return
+    }
+
+    if (handoverRecipient.trim().length < 3) {
+      notify(
+        'Falta información',
+        'Especifica a quién se le entregó el objeto.',
+      )
+      return
+    }
+
+    if (handoverNote.trim().length < 10) {
+      notify(
+        'Falta información',
+        'Describe cómo se verificó (mínimo 10 caracteres).',
+      )
+      return
+    }
+
+    try {
+      setHandoverSubmitting(true)
+      await markObjectReturned(id, handoverRecipient, handoverNote)
+      setHandoverRecipient('')
+      setHandoverNote('')
+      setHandoverFormOpen(false)
+
+      const refreshed = await getObjectById(id)
+      setItem(refreshed)
+
+      notify('Entrega registrada', 'El objeto ya fue entregado.')
+    } catch (error) {
+      notify(
+        'No se pudo registrar la entrega',
+        error instanceof Error
+          ? error.message
+          : 'Inténtalo de nuevo más tarde.',
+      )
+    } finally {
+      setHandoverSubmitting(false)
+    }
+  }
+
+  const handleStartEdit = async () => {
+    if (!id) {
+      return
+    }
+
+    if (item && item.status !== 'available') {
+      notify(
+        'No se puede editar',
+        'Un objeto ya entregado no se puede editar.',
+      )
+      return
+    }
+
+    try {
+      setEditLoading(true)
+      const full = await getFullObjectById(id)
+
+      if (!full) {
+        notify('Error', 'No se pudo cargar el objeto para editar.')
+        return
+      }
+
+      setEditingObject(full)
+      setEditMode(true)
+    } catch (error) {
+      notify(
+        'Error',
+        error instanceof Error
+          ? error.message
+          : 'No se pudo cargar el objeto para editar.',
+      )
+    } finally {
+      setEditLoading(false)
+    }
+  }
+
+  // Si se llegó aquí desde el lápiz de la tabla (?edit=1), entra
+  // directo a edición en vez de mostrar primero la vista de lectura.
+  // El ref evita que un refresco de `item` después de guardar (que
+  // cambia de referencia) vuelva a abrir el formulario solo.
+  const autoEditRequestedRef = useRef(false)
+
+  useEffect(() => {
+    if (edit === '1' && item && !autoEditRequestedRef.current) {
+      autoEditRequestedRef.current = true
+      void handleStartEdit()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edit, item])
+
+  const handleEditSaved = async () => {
+    setEditMode(false)
+    setEditingObject(null)
+
+    if (id) {
+      const refreshed = await getObjectById(id)
+      setItem(refreshed)
+    }
+
+    notify('Cambios guardados', 'El objeto fue actualizado.')
   }
 
   if (loading) {
@@ -154,7 +318,7 @@ export default function ItemDetail() {
           color="#003366"
         />
 
-        <Text className="mt-3 text-sm text-neutral-500">
+        <Text className="mt-3 text-sm text-admin-muted">
           Cargando objeto...
         </Text>
       </View>
@@ -166,11 +330,11 @@ export default function ItemDetail() {
       <View className="flex-1 items-center justify-center gap-4 bg-white px-8">
         <AlertTriangle size={40} color="#EF6C00" />
 
-        <Text className="text-center text-lg font-semibold text-neutral-900">
+        <Text className="text-center text-lg font-semibold text-admin-text">
           No fue posible cargar el objeto
         </Text>
 
-        <Text className="text-center text-neutral-500">
+        <Text className="text-center text-admin-muted">
           {errorMessage}
         </Text>
 
@@ -191,11 +355,11 @@ export default function ItemDetail() {
       <View className="flex-1 items-center justify-center gap-4 bg-white px-8">
         <SearchX size={40} color="#7F8C8D" />
 
-        <Text className="text-center text-lg font-semibold text-neutral-900">
+        <Text className="text-center text-lg font-semibold text-admin-text">
           No encontramos este objeto
         </Text>
 
-        <Text className="text-center text-neutral-500">
+        <Text className="text-center text-admin-muted">
           Es posible que el reporte ya no esté disponible.
         </Text>
 
@@ -212,6 +376,56 @@ export default function ItemDetail() {
   }
 
   const status = statusInfo(item.status)
+
+  const isOperator = session ? canManageItems(session.user) : false
+
+  const isAvailable = item.status === 'available'
+
+  if (editMode && editingObject) {
+    return (
+      <ScrollView
+        className="flex-1 bg-white"
+        contentContainerStyle={{ paddingBottom: 40 }}
+      >
+        <View className="bg-admin-primary px-5 py-8">
+          <SafeAreaView edges={['top']}>
+            <Pressable
+              onPress={() => {
+                setEditMode(false)
+                setEditingObject(null)
+              }}
+              className="mb-6 flex-row items-center gap-1.5 self-start rounded-lg bg-white/10 px-4 py-2"
+            >
+              <ArrowLeft size={16} color="#ffffff" />
+              <Text className="font-semibold text-white">Cancelar</Text>
+            </Pressable>
+
+            <Text className="text-sm font-semibold uppercase text-white/70">
+              Editando objeto
+            </Text>
+
+            <Text className="mt-2 text-3xl font-bold text-white">
+              {editingObject.title}
+            </Text>
+          </SafeAreaView>
+        </View>
+
+        <SafeAreaView edges={['bottom']} className="px-5 pt-6">
+          <View className="rounded-2xl border border-admin-border bg-white p-5 shadow-sm">
+            <EditObjectForm
+              objectId={editingObject.objectId}
+              initial={editingObject}
+              onSaved={() => void handleEditSaved()}
+              onCancel={() => {
+                setEditMode(false)
+                setEditingObject(null)
+              }}
+            />
+          </View>
+        </SafeAreaView>
+      </ScrollView>
+    )
+  }
 
   return (
     <ScrollView
@@ -234,9 +448,7 @@ export default function ItemDetail() {
           </Pressable>
 
           <Text className="text-sm font-semibold uppercase text-white/70">
-            {item.reportType === 'lost'
-              ? 'Objeto perdido'
-              : 'Objeto encontrado'}
+            Objeto encontrado
           </Text>
 
           <Text className="mt-2 text-3xl font-bold text-white">
@@ -248,6 +460,15 @@ export default function ItemDetail() {
           </Text>
         </SafeAreaView>
       </View>
+
+      {photos[0] ? (
+        <Image
+          source={{ uri: photos[0].url }}
+          style={{ width: '100%', aspectRatio: 4 / 3 }}
+          contentFit="cover"
+          transition={200}
+        />
+      ) : null}
 
       <SafeAreaView
         edges={['bottom']}
@@ -271,7 +492,7 @@ export default function ItemDetail() {
             </Text>
           </View>
 
-          <Text className="text-xs text-neutral-400">
+          <Text className="text-xs text-admin-muted">
             Reportado el{' '}
             {dateFormatter.format(
               item.createdAt,
@@ -317,31 +538,22 @@ export default function ItemDetail() {
           ) : null}
         </View>
 
-        <View className="rounded-xl border border-neutral-200 p-5">
-          <Text className="mb-2 text-sm font-semibold text-neutral-900">
+        <View className="rounded-2xl border border-admin-border bg-white p-5 shadow-sm">
+          <Text className="mb-2 text-sm font-semibold text-admin-text">
             Descripción
           </Text>
 
-          <Text className="text-base leading-relaxed text-neutral-600">
+          <Text className="text-base leading-relaxed text-admin-muted">
             {item.description}
           </Text>
         </View>
 
-        <View className="rounded-xl bg-neutral-50 p-5">
-          <Text className="text-sm font-semibold text-neutral-900">
+        <View className="rounded-2xl bg-admin-bg p-5">
+          <Text className="text-sm font-semibold text-admin-text">
             Información del reporte
           </Text>
 
           <View className="mt-4 gap-3">
-            <DetailRow
-              label="Tipo"
-              value={
-                item.reportType === 'lost'
-                  ? 'Perdido'
-                  : 'Encontrado'
-              }
-            />
-
             <DetailRow
               label="Fecha del suceso"
               value={dateFormatter.format(
@@ -366,16 +578,109 @@ export default function ItemDetail() {
           </View>
         </View>
 
-        {item.reportType === 'found' &&
-        item.status === 'available' ? (
+        {isOperator && isAvailable ? (
           <Pressable
-            onPress={handleClaim}
-            className="items-center rounded-xl bg-admin-primary py-4 active:opacity-90"
+            onPress={() => void handleStartEdit()}
+            disabled={editLoading}
+            className="flex-row items-center justify-center gap-2 rounded-xl border border-admin-border bg-white py-3 active:opacity-70"
           >
-            <Text className="text-base font-semibold text-white">
-              Solicitar recuperación
+            {editLoading ? (
+              <ActivityIndicator color="#003366" size="small" />
+            ) : (
+              <Pencil size={16} color="#003366" />
+            )}
+
+            <Text className="text-sm font-semibold text-admin-primary">
+              Editar objeto
             </Text>
           </Pressable>
+        ) : null}
+
+        {isAvailable && !isOperator ? (
+          <View className="rounded-xl bg-blue-50 p-4">
+            <Text className="text-sm font-semibold text-blue-900">
+              ¿Es tuyo?
+            </Text>
+
+            <Text className="mt-1 text-sm leading-5 text-blue-800">
+              Acude a la oficina de objetos perdidos en {item.building} para
+              verificarlo en persona y que te lo entreguen. No hay ningún
+              trámite que hacer aquí.
+            </Text>
+          </View>
+        ) : null}
+
+        {isAvailable && isOperator ? (
+          <View className="gap-3">
+            {handoverFormOpen ? (
+              <View className="gap-3 rounded-xl border border-admin-border p-4">
+                <View>
+                  <Text className="mb-2 text-sm font-semibold text-admin-text">
+                    ¿A quién se le entregó?
+                  </Text>
+
+                  <TextInput
+                    value={handoverRecipient}
+                    onChangeText={setHandoverRecipient}
+                    placeholder="Nombre y, si la tiene, matrícula..."
+                    className="rounded-lg border border-admin-border p-3 text-sm text-admin-text"
+                  />
+                </View>
+
+                <View>
+                  <Text className="mb-2 text-sm font-semibold text-admin-text">
+                    ¿Cómo se verificó?
+                  </Text>
+
+                  <TextInput
+                    value={handoverNote}
+                    onChangeText={setHandoverNote}
+                    placeholder="Ej. Mostró su credencial escolar, describió el contenido..."
+                    multiline
+                    numberOfLines={4}
+                    className="min-h-[96px] rounded-lg border border-admin-border p-3 text-sm text-admin-text"
+                    textAlignVertical="top"
+                  />
+                </View>
+
+                <View className="flex-row gap-3">
+                  <Pressable
+                    onPress={() => {
+                      setHandoverFormOpen(false)
+                      setHandoverRecipient('')
+                      setHandoverNote('')
+                    }}
+                    className="flex-1 items-center rounded-xl border border-admin-border py-3 active:opacity-70"
+                  >
+                    <Text className="text-sm font-semibold text-admin-text">
+                      Cancelar
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => void handleMarkReturned()}
+                    disabled={handoverSubmitting}
+                    className="flex-1 items-center rounded-xl bg-admin-primary py-3 active:opacity-90"
+                  >
+                    <Text className="text-sm font-semibold text-white">
+                      {handoverSubmitting
+                        ? 'Guardando...'
+                        : 'Confirmar entrega'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : (
+              <Pressable
+                onPress={() => setHandoverFormOpen(true)}
+                className="items-center rounded-xl bg-admin-primary py-4 active:opacity-90"
+              >
+                <Text className="text-base font-semibold text-white">
+                  Registrar entrega
+                </Text>
+              </Pressable>
+            )}
+          </View>
         ) : null}
       </SafeAreaView>
     </ScrollView>
@@ -390,10 +695,10 @@ function InfoPill({
   label: string
 }) {
   return (
-    <View className="flex-row items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-2">
+    <View className="flex-row items-center gap-1.5 rounded-full bg-admin-bg px-3 py-2">
       <Icon size={12} color="#3F3F46" />
 
-      <Text className="text-xs font-medium text-neutral-700">
+      <Text className="text-xs font-medium text-admin-text">
         {label}
       </Text>
     </View>
@@ -408,12 +713,12 @@ function DetailRow({
   value: string
 }) {
   return (
-    <View className="flex-row justify-between gap-4 border-b border-neutral-200 pb-3">
-      <Text className="text-sm text-neutral-500">
+    <View className="flex-row justify-between gap-4 border-b border-admin-border pb-3">
+      <Text className="text-sm text-admin-muted">
         {label}
       </Text>
 
-      <Text className="flex-1 text-right text-sm font-medium text-neutral-900">
+      <Text className="flex-1 text-right text-sm font-medium text-admin-text">
         {value}
       </Text>
     </View>
