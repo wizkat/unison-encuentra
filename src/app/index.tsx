@@ -10,10 +10,20 @@ import { FilterCard } from '@/components/dashboard/FilterCard'
 import { LostObjectForm } from '@/components/dashboard/LostObjectForm'
 import { ReportsTable } from '@/components/dashboard/ReportsTable'
 import { Sidebar } from '@/components/dashboard/Sidebar'
-import { Topbar } from '@/components/dashboard/Topbar'
 import { canManageItems, roleLabel } from '@/domain'
 import { useSession } from '@/providers/session-provider'
 import { useRouter } from 'expo-router'
+import {
+  HandHelping,
+  LayoutDashboard,
+  Menu,
+  Package,
+  PackageSearch,
+  RefreshCw,
+  Settings,
+  Users as UsersIcon,
+  type LucideIcon,
+} from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
@@ -26,12 +36,63 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
-const SECTION_LABELS: Record<string, string> = {
-  overview: 'Visión General',
-  lost: 'Perdidos',
-  found: 'Encontrados',
-  users: 'Usuarios',
-  settings: 'Configuración',
+const SECTION_META: Record<
+  string,
+  { icon: LucideIcon; title: string; subtitle: string }
+> = {
+  overview: {
+    icon: LayoutDashboard,
+    title: 'Visión General',
+    subtitle: 'Gestión de reportes',
+  },
+  lost: {
+    icon: PackageSearch,
+    title: 'Perdidos',
+    subtitle: 'Registrar objetos perdidos',
+  },
+  found: {
+    icon: HandHelping,
+    title: 'Encontrados',
+    subtitle: 'Objetos encontrados',
+  },
+  users: {
+    icon: UsersIcon,
+    title: 'Usuarios',
+    subtitle: 'Gestión de usuarios',
+  },
+  settings: {
+    icon: Settings,
+    title: 'Configuración',
+    subtitle: 'Opciones del sistema',
+  },
+}
+
+function SectionHeader({
+  icon: Icon,
+  title,
+  subtitle,
+}: {
+  icon: LucideIcon
+  title: string
+  subtitle: string
+}) {
+  return (
+    <View className="mb-6 flex-row items-center gap-3">
+      <View className="h-11 w-11 items-center justify-center rounded-xl bg-admin-primaryLight">
+        <Icon size={20} color="#003366" />
+      </View>
+
+      <View>
+        <Text className="text-lg font-bold text-admin-text">
+          {title}
+        </Text>
+
+        <Text className="text-xs text-admin-muted">
+          {subtitle}
+        </Text>
+      </View>
+    </View>
+  )
 }
 
 const toDateKey = (date: Date) =>
@@ -266,9 +327,8 @@ export default function Dashboard() {
     )
   }
 
-  const handleProfilePress = async () => {
-    await signOut()
-  }
+  const activeSection =
+    SECTION_META[activeNav] ?? SECTION_META.overview
 
   return (
     <View className="flex-1 flex-row bg-admin-bg">
@@ -296,10 +356,26 @@ export default function Dashboard() {
                   ? ['top', 'bottom']
                   : []
               }
+              className="h-full"
             >
               <Sidebar
                 active={activeNav}
                 canManageItems={canManage}
+                userName={
+                  session?.user.displayName ??
+                  'Usuario'
+                }
+                roleLabel={
+                  session
+                    ? roleLabel(session.user)
+                    : ''
+                }
+                onLogout={signOut}
+                onClose={
+                  isMobile
+                    ? () => setSidebarOpen(false)
+                    : undefined
+                }
                 onSelect={(key) => {
                   setActiveNav(key)
                   setSidebarOpen(false)
@@ -311,46 +387,37 @@ export default function Dashboard() {
       ) : null}
 
       <View className="flex-1">
-        <SafeAreaView edges={['top']}>
-          <Topbar
-            showMenuButton={isMobile}
-            onMenuPress={() =>
-              setSidebarOpen(true)
-            }
-            showName={!isMobile}
-            userName={
-              session?.user.displayName ??
-              'Usuario'
-            }
-            roleLabel={
-              session
-                ? roleLabel(session.user)
-                : ''
-            }
-            sectionLabel={
-              SECTION_LABELS[activeNav] ??
-              activeNav
-            }
-            onProfilePress={
-              handleProfilePress
-            }
-          />
-        </SafeAreaView>
+        {isMobile ? (
+          <SafeAreaView edges={['top']} className="bg-admin-bg">
+            <View className="h-14 flex-row items-center gap-3 px-4">
+              <Pressable
+                onPress={() => setSidebarOpen(true)}
+                accessibilityLabel="Abrir menú"
+                className="rounded-lg p-1.5 active:bg-black/5"
+              >
+                <Menu size={22} color="#003366" />
+              </Pressable>
+
+              <Text className="text-sm font-semibold text-admin-text">
+                {activeSection.title}
+              </Text>
+            </View>
+          </SafeAreaView>
+        ) : null}
 
         <ScrollView
-          className="flex-1 p-4"
+          className="flex-1 p-4 md:p-6"
           contentContainerStyle={{
             paddingBottom: 40,
           }}
         >
           {activeNav === 'overview' && (
             <>
-              <Text className="mb-4 text-base text-admin-text">
-                PANEL DE ADMINISTRACIÓN:{' '}
-                <Text className="font-normal text-admin-muted">
-                  Gestión de Reportes
-                </Text>
-              </Text>
+              <SectionHeader
+                icon={activeSection.icon}
+                title={activeSection.title}
+                subtitle={activeSection.subtitle}
+              />
 
               <View>
                 <FilterCard
@@ -399,8 +466,10 @@ export default function Dashboard() {
                         onPress={() =>
                           void loadDashboard()
                         }
-                        className="rounded-md border border-admin-primary px-3 py-2"
+                        className="flex-row items-center gap-1.5 rounded-md border border-admin-primary px-3 py-2"
                       >
+                        <RefreshCw size={13} color="#003366" />
+
                         <Text className="text-xs font-semibold text-admin-primary">
                           Actualizar
                         </Text>
@@ -421,17 +490,20 @@ export default function Dashboard() {
 
           {activeNav === 'lost' && canManage && (
             <View>
-              <Text className="mb-4 text-base text-admin-text">
-                PANEL DE ADMINISTRACIÓN:{' '}
-                <Text className="font-normal text-admin-muted">
-                  Objetos Perdidos
-                </Text>
-              </Text>
+              <SectionHeader
+                icon={activeSection.icon}
+                title={activeSection.title}
+                subtitle={activeSection.subtitle}
+              />
 
               <View className="rounded-xl border border-admin-border bg-white p-6">
-                <Text className="text-xl font-bold text-admin-primary">
-                  📦 Registrar objeto perdido
-                </Text>
+                <View className="mb-1 flex-row items-center gap-2">
+                  <Package size={18} color="#003366" />
+
+                  <Text className="text-xl font-bold text-admin-primary">
+                    Registrar objeto perdido
+                  </Text>
+                </View>
 
                 <Text className="mb-6 mt-2 text-sm text-admin-muted">
                   Registra un reporte de un
@@ -446,17 +518,20 @@ export default function Dashboard() {
 
           {activeNav === 'found' && canManage && (
             <View>
-              <Text className="mb-4 text-base text-admin-text">
-                PANEL DE ADMINISTRACIÓN:{' '}
-                <Text className="font-normal text-admin-muted">
-                  Objetos Encontrados
-                </Text>
-              </Text>
+              <SectionHeader
+                icon={activeSection.icon}
+                title={activeSection.title}
+                subtitle={activeSection.subtitle}
+              />
 
               <View className="rounded-xl border border-admin-border bg-white p-8">
-                <Text className="text-xl font-bold text-admin-primary">
-                  📦 Objetos encontrados
-                </Text>
+                <View className="flex-row items-center gap-2">
+                  <HandHelping size={18} color="#003366" />
+
+                  <Text className="text-xl font-bold text-admin-primary">
+                    Objetos encontrados
+                  </Text>
+                </View>
 
                 <Text className="mt-3 text-sm text-admin-muted">
                   El registro y gestión de
@@ -474,17 +549,20 @@ export default function Dashboard() {
 
           {activeNav === 'users' && canManage && (
             <View>
-              <Text className="mb-4 text-base text-admin-text">
-                PANEL DE ADMINISTRACIÓN:{' '}
-                <Text className="font-normal text-admin-muted">
-                  Gestión de Usuarios
-                </Text>
-              </Text>
+              <SectionHeader
+                icon={activeSection.icon}
+                title={activeSection.title}
+                subtitle={activeSection.subtitle}
+              />
 
               <View className="rounded-xl border border-admin-border bg-white p-8">
-                <Text className="text-xl font-bold text-admin-primary">
-                  👥 Usuarios
-                </Text>
+                <View className="flex-row items-center gap-2">
+                  <UsersIcon size={18} color="#003366" />
+
+                  <Text className="text-xl font-bold text-admin-primary">
+                    Usuarios
+                  </Text>
+                </View>
 
                 <Text className="mt-3 text-sm text-admin-muted">
                   Aquí se administrarán los
@@ -501,17 +579,20 @@ export default function Dashboard() {
 
           {activeNav === 'settings' && canManage && (
             <View>
-              <Text className="mb-4 text-base text-admin-text">
-                PANEL DE ADMINISTRACIÓN:{' '}
-                <Text className="font-normal text-admin-muted">
-                  Configuración
-                </Text>
-              </Text>
+              <SectionHeader
+                icon={activeSection.icon}
+                title={activeSection.title}
+                subtitle={activeSection.subtitle}
+              />
 
               <View className="rounded-xl border border-admin-border bg-white p-8">
-                <Text className="text-xl font-bold text-admin-primary">
-                  ⚙️ Configuración
-                </Text>
+                <View className="flex-row items-center gap-2">
+                  <Settings size={18} color="#003366" />
+
+                  <Text className="text-xl font-bold text-admin-primary">
+                    Configuración
+                  </Text>
+                </View>
 
                 <Text className="mt-3 text-sm text-admin-muted">
                   Aquí se mostrarán las opciones

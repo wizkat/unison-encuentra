@@ -1,5 +1,6 @@
 import type { LostFoundItem } from '@/domain'
 import { Image } from 'expo-image'
+import { MapPin } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import { StatusBadge } from './ui/Badge'
 
@@ -25,9 +26,13 @@ export function ItemCard({ item, onPress }: { item: LostFoundItem; onPress: () =
           {item.title}
         </Text>
 
-        <Text numberOfLines={1} className="text-xs text-neutral-500">
-          📍 {item.location.building}
-        </Text>
+        <View className="flex-row items-center gap-1">
+          <MapPin size={11} color="#737373" />
+
+          <Text numberOfLines={1} className="flex-1 text-xs text-neutral-500">
+            {item.location.building}
+          </Text>
+        </View>
 
         <Text className="text-xs text-neutral-400">{dateFormatter.format(item.eventDate)}</Text>
       </View>

@@ -5,6 +5,7 @@ import {
     type CategoryOption,
     type LocationOption,
 } from '@/adapters/supabase/item-repository'
+import { CalendarDays, CheckCircle2, Package } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import {
     ActivityIndicator,
@@ -270,9 +271,11 @@ const confirmSubmit = async () => {
 
       {/* Mensaje de registro exitoso */}
       {successMessage ? (
-        <View className="rounded-lg border border-green-200 bg-green-50 px-4 py-3">
-          <Text className="font-medium text-green-800">
-            ✓ {successMessage}
+        <View className="flex-row items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-3">
+          <CheckCircle2 size={16} color="#166534" />
+
+          <Text className="flex-1 font-medium text-green-800">
+            {successMessage}
           </Text>
         </View>
       ) : null}
@@ -396,9 +399,7 @@ const confirmSubmit = async () => {
             : 'Seleccionar fecha'}
         </Text>
 
-        <Text className="text-lg">
-          📅
-        </Text>
+        <CalendarDays size={18} color="#7F8C8D" />
       </Pressable>
 
       {datePickerVisible ? (
@@ -585,9 +586,7 @@ const confirmSubmit = async () => {
       }}
     >
       <View className="mb-4 h-12 w-12 items-center justify-center rounded-full bg-blue-50">
-        <Text className="text-2xl">
-          📦
-        </Text>
+        <Package size={22} color="#003366" />
       </View>
 
       <Text className="text-xl font-bold text-admin-primary">
@@ -727,9 +726,7 @@ const confirmSubmit = async () => {
       {/* Ícono */}
       <View className="items-center">
         <View className="h-16 w-16 items-center justify-center rounded-full bg-green-100">
-          <Text className="text-3xl text-green-700">
-            ✓
-          </Text>
+          <CheckCircle2 size={30} color="#15803D" />
         </View>
       </View>
 

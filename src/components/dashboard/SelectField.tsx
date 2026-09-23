@@ -1,3 +1,4 @@
+import { Check, ChevronDown } from 'lucide-react-native'
 import { useState } from 'react'
 import { FlatList, Modal, Pressable, Text, View } from 'react-native'
 
@@ -26,7 +27,7 @@ export function SelectField({ label, value, options, onChange }: SelectFieldProp
         className="flex-row items-center justify-between rounded-md border border-admin-border bg-white px-3 py-2.5"
       >
         <Text className="text-sm text-admin-text">{selected?.label ?? 'Seleccionar'}</Text>
-        <Text className="text-xs text-admin-muted">▾</Text>
+        <ChevronDown size={14} color="#7F8C8D" />
       </Pressable>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -35,23 +36,31 @@ export function SelectField({ label, value, options, onChange }: SelectFieldProp
             <FlatList
               data={options}
               keyExtractor={(item) => item.value}
-              renderItem={({ item }) => (
-                <Pressable
-                  onPress={() => {
-                    onChange(item.value)
-                    setOpen(false)
-                  }}
-                  className={`rounded-lg px-4 py-3 ${item.value === value ? 'bg-admin-primaryLight' : ''}`}
-                >
-                  <Text
-                    className={`text-sm ${
-                      item.value === value ? 'font-semibold text-admin-primary' : 'text-admin-text'
+              renderItem={({ item }) => {
+                const isSelected = item.value === value
+
+                return (
+                  <Pressable
+                    onPress={() => {
+                      onChange(item.value)
+                      setOpen(false)
+                    }}
+                    className={`flex-row items-center justify-between rounded-lg px-4 py-3 ${
+                      isSelected ? 'bg-admin-primaryLight' : ''
                     }`}
                   >
-                    {item.label}
-                  </Text>
-                </Pressable>
-              )}
+                    <Text
+                      className={`text-sm ${
+                        isSelected ? 'font-semibold text-admin-primary' : 'text-admin-text'
+                      }`}
+                    >
+                      {item.label}
+                    </Text>
+
+                    {isSelected ? <Check size={16} color="#003366" /> : null}
+                  </Pressable>
+                )
+              }}
             />
           </View>
         </Pressable>

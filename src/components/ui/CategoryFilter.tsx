@@ -1,4 +1,6 @@
 import type { Category } from '@/domain'
+import { Sparkles } from 'lucide-react-native'
+import type { ReactNode } from 'react'
 import { Pressable, ScrollView, Text } from 'react-native'
 
 interface CategoryFilterProps {
@@ -14,7 +16,12 @@ export function CategoryFilter({ categories, selectedId, onSelect }: CategoryFil
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}
     >
-      <Chip label="Todos" icon="✨" active={selectedId === null} onPress={() => onSelect(null)} />
+      <Chip
+        label="Todos"
+        active={selectedId === null}
+        onPress={() => onSelect(null)}
+        leading={<Sparkles size={14} color={selectedId === null ? '#ffffff' : '#0B63C5'} />}
+      />
       {categories.map((cat) => (
         <Chip
           key={cat.id}
@@ -31,11 +38,13 @@ export function CategoryFilter({ categories, selectedId, onSelect }: CategoryFil
 function Chip({
   label,
   icon,
+  leading,
   active,
   onPress,
 }: {
   label: string
-  icon: string
+  icon?: string
+  leading?: ReactNode
   active: boolean
   onPress: () => void
 }) {
@@ -46,7 +55,7 @@ function Chip({
         active ? 'border-unison-600 bg-unison-600' : 'border-neutral-200 bg-white'
       }`}
     >
-      <Text className="text-sm">{icon}</Text>
+      {leading ?? (icon ? <Text className="text-sm">{icon}</Text> : null)}
       <Text className={`text-sm font-medium ${active ? 'text-white' : 'text-neutral-700'}`}>
         {label}
       </Text>

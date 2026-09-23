@@ -1,4 +1,5 @@
 import type { DashboardObject } from '@/adapters/supabase/item-repository'
+import { Eye, Pencil, Trash2 } from 'lucide-react-native'
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 
@@ -253,10 +254,9 @@ export function ReportsTable({
                       <Pressable
                         onPress={() => onView(item)}
                         accessibilityLabel={`Ver ${item.title}`}
+                        className="active:opacity-60"
                       >
-                        <Text className="text-sm">
-                          👁️
-                        </Text>
+                        <Eye size={16} color="#7F8C8D" />
                       </Pressable>
 
                       {item.isMine ? (
@@ -264,19 +264,17 @@ export function ReportsTable({
                           <Pressable
                             onPress={() => onEdit(item)}
                             accessibilityLabel={`Editar ${item.title}`}
+                            className="active:opacity-60"
                           >
-                            <Text className="text-sm">
-                              ✏️
-                            </Text>
+                            <Pencil size={16} color="#7F8C8D" />
                           </Pressable>
 
                           <Pressable
                             onPress={() => onDelete(item)}
                             accessibilityLabel={`Eliminar ${item.title}`}
+                            className="active:opacity-60"
                           >
-                            <Text className="text-sm">
-                              🗑️
-                            </Text>
+                            <Trash2 size={16} color="#D9534F" />
                           </Pressable>
                         </>
                       ) : null}

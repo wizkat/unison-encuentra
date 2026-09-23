@@ -1,4 +1,5 @@
 import { useSession } from '@/providers/session-provider'
+import { GraduationCap, Lock } from 'lucide-react-native'
 import { useState } from 'react'
 import {
   ActivityIndicator,
@@ -33,7 +34,7 @@ export default function SignIn() {
 
         {/* Barra superior */}
         <View className="h-[72px] flex-row items-center border-b border-admin-border bg-white px-6 md:px-10">
-          <Text className="text-2xl">🎓</Text>
+          <GraduationCap size={26} color="#003366" />
 
           <View className="ml-3 flex-row items-center">
             <Text className="text-xl font-bold text-admin-primary">
@@ -59,7 +60,7 @@ export default function SignIn() {
               <View className="max-w-xl">
 
                 <View className="mb-8 h-20 w-20 items-center justify-center rounded-3xl bg-white/10">
-                  <Text className="text-4xl">🎓</Text>
+                  <GraduationCap size={40} color="#ffffff" />
                 </View>
 
                 <Text className="text-4xl font-bold leading-tight text-white">
@@ -98,7 +99,7 @@ export default function SignIn() {
                 {!isDesktop && (
                   <View className="mb-6 items-center">
                     <View className="h-16 w-16 items-center justify-center rounded-2xl bg-admin-primaryLight">
-                      <Text className="text-3xl">🎓</Text>
+                      <GraduationCap size={30} color="#003366" />
                     </View>
                   </View>
                 )}
@@ -148,8 +149,8 @@ export default function SignIn() {
               </Pressable>
 
               {/* Cuenta institucional */}
-              <View className="mt-5 flex-row items-center justify-center">
-                <Text className="mr-2">🔒</Text>
+              <View className="mt-5 flex-row items-center justify-center gap-2">
+                <Lock size={14} color="#7F8C8D" />
 
                 <Text className="text-sm text-admin-muted">
                   Usa tu cuenta institucional @unison.mx

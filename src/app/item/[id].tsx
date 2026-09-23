@@ -3,6 +3,17 @@ import {
   type DashboardObject,
 } from '@/adapters/supabase/item-repository'
 import { useLocalSearchParams, useRouter } from 'expo-router'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Building2,
+  MapPin,
+  Package,
+  Palette,
+  SearchX,
+  Tag,
+  type LucideIcon,
+} from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
@@ -153,9 +164,7 @@ export default function ItemDetail() {
   if (errorMessage) {
     return (
       <View className="flex-1 items-center justify-center gap-4 bg-white px-8">
-        <Text className="text-4xl">
-          ⚠️
-        </Text>
+        <AlertTriangle size={40} color="#EF6C00" />
 
         <Text className="text-center text-lg font-semibold text-neutral-900">
           No fue posible cargar el objeto
@@ -180,9 +189,7 @@ export default function ItemDetail() {
   if (!item) {
     return (
       <View className="flex-1 items-center justify-center gap-4 bg-white px-8">
-        <Text className="text-4xl">
-          🔍
-        </Text>
+        <SearchX size={40} color="#7F8C8D" />
 
         <Text className="text-center text-lg font-semibold text-neutral-900">
           No encontramos este objeto
@@ -217,10 +224,12 @@ export default function ItemDetail() {
         <SafeAreaView edges={['top']}>
           <Pressable
             onPress={() => router.back()}
-            className="mb-6 self-start rounded-lg bg-white/10 px-4 py-2"
+            className="mb-6 flex-row items-center gap-1.5 self-start rounded-lg bg-white/10 px-4 py-2"
           >
+            <ArrowLeft size={16} color="#ffffff" />
+
             <Text className="font-semibold text-white">
-              ← Regresar
+              Regresar
             </Text>
           </Pressable>
 
@@ -272,37 +281,37 @@ export default function ItemDetail() {
 
         <View className="flex-row flex-wrap gap-2">
           <InfoPill
-            icon="📁"
+            icon={Tag}
             label={item.categoryName}
           />
 
           <InfoPill
-            icon="📍"
+            icon={MapPin}
             label={item.building}
           />
 
           <InfoPill
-            icon="🏫"
+            icon={Building2}
             label={item.campus}
           />
 
           {item.color ? (
             <InfoPill
-              icon="🎨"
+              icon={Palette}
               label={item.color}
             />
           ) : null}
 
           {item.brand ? (
             <InfoPill
-              icon="🏷️"
+              icon={Tag}
               label={item.brand}
             />
           ) : null}
 
           {item.model ? (
             <InfoPill
-              icon="📦"
+              icon={Package}
               label={item.model}
             />
           ) : null}
@@ -374,17 +383,15 @@ export default function ItemDetail() {
 }
 
 function InfoPill({
-  icon,
+  icon: Icon,
   label,
 }: {
-  icon: string
+  icon: LucideIcon
   label: string
 }) {
   return (
     <View className="flex-row items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-2">
-      <Text className="text-xs">
-        {icon}
-      </Text>
+      <Icon size={12} color="#3F3F46" />
 
       <Text className="text-xs font-medium text-neutral-700">
         {label}

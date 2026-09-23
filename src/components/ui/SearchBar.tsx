@@ -1,4 +1,5 @@
-import { Text, TextInput, View } from 'react-native'
+import { Search } from 'lucide-react-native'
+import { TextInput, View } from 'react-native'
 
 interface SearchBarProps {
   value: string
@@ -9,7 +10,7 @@ interface SearchBarProps {
 export function SearchBar({ value, onChangeText, placeholder = 'Buscar objetos...' }: SearchBarProps) {
   return (
     <View className="flex-row items-center gap-2 rounded-2xl bg-white px-4 py-3 shadow-sm">
-      <Text className="text-base">🔍</Text>
+      <Search size={16} color="#94A3B8" />
       <TextInput
         value={value}
         onChangeText={onChangeText}
