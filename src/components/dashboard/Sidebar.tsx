@@ -18,11 +18,12 @@ const NAV_ITEMS: {
   icon: LucideIcon
   label: string
   requiresManage: boolean
+  requiresAdmin?: boolean
 }[] = [
   { key: 'overview', icon: LayoutDashboard, label: 'Visión General', requiresManage: false },
   { key: 'register', icon: PackageSearch, label: 'Registrar objeto', requiresManage: true },
   { key: 'returned', icon: PackageCheck, label: 'Entregados', requiresManage: true },
-  { key: 'users', icon: UsersIcon, label: 'Usuarios', requiresManage: true },
+  { key: 'users', icon: UsersIcon, label: 'Usuarios', requiresManage: true, requiresAdmin: true },
   { key: 'settings', icon: Settings, label: 'Configuración', requiresManage: true },
 ]
 
@@ -30,6 +31,7 @@ interface SidebarProps {
   active: string
   onSelect: (key: string) => void
   canManageItems: boolean
+  isAdmin: boolean
   userName: string
   roleLabel: string
   onLogout: () => void | Promise<void>
@@ -40,13 +42,16 @@ export function Sidebar({
   active,
   onSelect,
   canManageItems,
+  isAdmin,
   userName,
   roleLabel,
   onLogout,
   onClose,
 }: SidebarProps) {
   const visibleItems = NAV_ITEMS.filter(
-    (item) => !item.requiresManage || canManageItems,
+    (item) =>
+      (!item.requiresManage || canManageItems) &&
+      (!item.requiresAdmin || isAdmin),
   )
 
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false)

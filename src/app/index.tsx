@@ -12,6 +12,7 @@ import { RegisterObjectForm } from '@/components/dashboard/RegisterObjectForm'
 import { ReportsTable } from '@/components/dashboard/ReportsTable'
 import { ReturnedObjectsTable } from '@/components/dashboard/ReturnedObjectsTable'
 import { Sidebar } from '@/components/dashboard/Sidebar'
+import { UsersTable } from '@/components/dashboard/UsersTable'
 import { canDeleteItems, canManageItems, roleLabel } from '@/domain'
 import { notify } from '@/lib/alert'
 import { useSession } from '@/providers/session-provider'
@@ -207,8 +208,13 @@ export default function Dashboard() {
         activeNav === 'settings')
     ) {
       setActiveNav('overview')
+      return
     }
-  }, [canManage, activeNav])
+
+    if (!isAdmin && activeNav === 'users') {
+      setActiveNav('overview')
+    }
+  }, [canManage, isAdmin, activeNav])
 
   /**
    * Trae objetos, categorías y ubicaciones desde Supabase.
@@ -469,6 +475,7 @@ export default function Dashboard() {
               <Sidebar
                 active={activeNav}
                 canManageItems={canManage}
+                isAdmin={isAdmin}
                 userName={
                   session?.user.displayName ??
                   'Usuario'
@@ -691,7 +698,7 @@ export default function Dashboard() {
             </View>
           )}
 
-          {activeNav === 'users' && canManage && (
+          {activeNav === 'users' && isAdmin && (
             <View>
               <SectionHeader
                 icon={activeSection.icon}
@@ -699,11 +706,7 @@ export default function Dashboard() {
                 subtitle={activeSection.subtitle}
               />
 
-              <ComingSoon
-                icon={UsersIcon}
-                title="Usuarios"
-                description="Aquí se administrarán los usuarios de UNISON Encuentra."
-              />
+              <UsersTable />
             </View>
           )}
 

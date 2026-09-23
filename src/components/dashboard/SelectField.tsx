@@ -45,7 +45,9 @@ export function SelectField({ label, value, options, onChange }: SelectFieldProp
 
   return (
     <View className="flex-1">
-      <Text className="mb-1.5 text-xs font-semibold text-admin-muted">{label}</Text>
+      {label ? (
+        <Text className="mb-1.5 text-xs font-semibold text-admin-muted">{label}</Text>
+      ) : null}
 
       <Pressable
         ref={triggerRef}

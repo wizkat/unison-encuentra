@@ -29,7 +29,7 @@ export const canDeleteItems = (user: User) => user.role === 'admin'
 
 export const isStudent = (user: User) => user.affiliation === 'student'
 
-const ROLE_LABELS: Record<Role, string> = {
+export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Administrador',
   operator: 'Operador',
   member: 'Miembro',
