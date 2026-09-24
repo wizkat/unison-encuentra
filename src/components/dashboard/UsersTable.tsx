@@ -6,18 +6,20 @@ import {
 import { ROLES, ROLE_LABELS, type Role } from '@/domain'
 import { confirm, notify } from '@/lib/alert'
 import { useSession } from '@/providers/session-provider'
-import { SearchX } from 'lucide-react-native'
+import { Search, SearchX, X } from 'lucide-react-native'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Pressable,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native'
 import { SelectField } from './SelectField'
 
 const PAGE_SIZE = 10
+type AffiliationFilter = 'employee' | 'student' | 'all'
 
 const ROLE_OPTIONS = ROLES.map((role) => ({
   label: ROLE_LABELS[role],
@@ -75,6 +77,9 @@ export function UsersTable() {
   const [users, setUsers] = useState<UserProfile[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const [affiliationFilter, setAffiliationFilter] =
+  useState<AffiliationFilter>('employee')
 
   useEffect(() => {
     let mounted = true
@@ -140,13 +145,69 @@ export function UsersTable() {
     )
   }
 
-  const totalPages = Math.max(1, Math.ceil(users.length / PAGE_SIZE))
-  const currentPage = Math.min(page, totalPages)
+  const filteredUsers = useMemo(() => {
+  const needle = search.trim().toLowerCase()
 
-  const paginated = useMemo(
-    () => users.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
-    [users, currentPage],
-  )
+  return users
+    .filter((user) => {
+      // Primero aplicamos el filtro de afiliación.
+      if (
+        affiliationFilter !== 'all' &&
+        user.affiliation !== affiliationFilter
+      ) {
+        return false
+      }
+
+      // Si no hay búsqueda, el usuario pasa el filtro.
+      if (!needle) {
+        return true
+      }
+
+      const displayName = user.displayName?.toLowerCase() ?? ''
+      const email = user.email?.toLowerCase() ?? ''
+      const studentId = user.studentId?.toLowerCase() ?? ''
+
+      return (
+        displayName.includes(needle) ||
+        email.includes(needle) ||
+        studentId.includes(needle)
+      )
+    })
+    .sort((a, b) => {
+      // En "Todos", los empleados siempre aparecen primero.
+      if (
+        affiliationFilter === 'all' &&
+        a.affiliation !== b.affiliation
+      ) {
+        if (a.affiliation === 'employee') return -1
+        if (b.affiliation === 'employee') return 1
+      }
+
+      return a.displayName.localeCompare(b.displayName, 'es', {
+        sensitivity: 'base',
+      })
+    })
+}, [users, search, affiliationFilter])
+
+const totalPages = Math.max(
+  1,
+  Math.ceil(filteredUsers.length / PAGE_SIZE),
+)
+
+const currentPage = Math.min(page, totalPages)
+
+const paginated = useMemo(
+  () =>
+    filteredUsers.slice(
+      (currentPage - 1) * PAGE_SIZE,
+      currentPage * PAGE_SIZE,
+    ),
+  [filteredUsers, currentPage],
+)
+
+useEffect(() => {
+  setPage(1)
+}, [search, affiliationFilter])
 
   if (loading) {
     return (
@@ -169,7 +230,87 @@ export function UsersTable() {
 
   return (
     <View className="gap-3">
-      {isCompact ? (
+    {/* Buscador y filtros */}
+<View className="gap-4 rounded-2xl border border-admin-border bg-white p-5 shadow-sm">
+  <View>
+    <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-admin-muted">
+      Buscar usuario
+    </Text>
+
+    <View className="flex-row items-center rounded-lg border border-admin-border bg-white px-3">
+      <Search size={18} color="#7F8C8D" />
+
+      <TextInput
+        value={search}
+        onChangeText={setSearch}
+        placeholder="Nombre, correo institucional o matrícula..."
+        placeholderTextColor="#9CA3AF"
+        autoCapitalize="none"
+        autoCorrect={false}
+        className="flex-1 px-3 py-3 text-sm text-admin-text"
+      />
+
+      {search ? (
+        <Pressable
+          onPress={() => setSearch('')}
+          accessibilityLabel="Limpiar búsqueda"
+          className="rounded-full p-1.5 active:bg-admin-bg"
+        >
+          <X size={17} color="#7F8C8D" />
+        </Pressable>
+      ) : null}
+    </View>
+  </View>
+
+  <View>
+    <Text className="mb-2 text-xs font-semibold uppercase tracking-wide text-admin-muted">
+      Afiliación
+    </Text>
+
+    <View className="flex-row flex-wrap gap-2">
+      <AffiliationButton
+        label="Empleados"
+        active={affiliationFilter === 'employee'}
+        onPress={() => setAffiliationFilter('employee')}
+      />
+
+      <AffiliationButton
+        label="Estudiantes"
+        active={affiliationFilter === 'student'}
+        onPress={() => setAffiliationFilter('student')}
+      />
+
+      <AffiliationButton
+        label="Todos"
+        active={affiliationFilter === 'all'}
+        onPress={() => setAffiliationFilter('all')}
+      />
+    </View>
+  </View>
+
+  <Text className="text-xs text-admin-muted">
+    {filteredUsers.length === 1
+      ? '1 usuario encontrado'
+      : `${filteredUsers.length} usuarios encontrados`}
+  </Text>
+</View>
+      {filteredUsers.length === 0 ? (
+  <View className="overflow-hidden rounded-2xl border border-admin-border bg-white shadow-sm">
+    <View className="items-center gap-3 px-4 py-14">
+      <View className="h-12 w-12 items-center justify-center rounded-full bg-admin-bg">
+        <SearchX size={22} color="#7F8C8D" />
+      </View>
+
+      <Text className="text-sm font-medium text-admin-text">
+        No se encontraron usuarios
+      </Text>
+
+      <Text className="text-center text-xs text-admin-muted">
+        Intenta con otro nombre, correo institucional o matrícula.
+      </Text>
+    </View>
+  </View>
+) : isCompact ? (
         <View className="gap-3">
           {paginated.map((user) => {
             const isSelf = user.id === session?.user.id
@@ -292,27 +433,64 @@ export function UsersTable() {
       )}
 
       {totalPages > 1 ? (
-        <View className="flex-row items-center justify-between">
-          <Text className="text-xs text-admin-muted">
-            Página {currentPage} de {totalPages}
-          </Text>
+  <View className="flex-row items-center justify-between">
+    <Text className="text-xs text-admin-muted">
+      Página {currentPage} de {totalPages}
+    </Text>
 
-          <View className="flex-row items-center gap-2">
-            <PageButton
-              label="Anterior"
-              disabled={currentPage === 1}
-              onPress={() => setPage((p) => Math.max(1, p - 1))}
-            />
+    <View className="flex-row items-center gap-2">
+      <PageButton
+        label="Anterior"
+        disabled={currentPage === 1}
+        onPress={() =>
+          setPage((p) => Math.max(1, p - 1))
+        }
+      />
 
-            <PageButton
-              label="Siguiente"
-              disabled={currentPage === totalPages}
-              onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
-            />
-          </View>
-        </View>
-      ) : null}
+      <PageButton
+        label="Siguiente"
+        disabled={currentPage === totalPages}
+        onPress={() =>
+          setPage((p) =>
+            Math.min(totalPages, p + 1),
+          )
+        }
+      />
     </View>
+  </View>
+) : null}
+    </View>
+  )
+}
+
+function AffiliationButton({
+  label,
+  active,
+  onPress,
+}: {
+  label: string
+  active: boolean
+  onPress: () => void
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      className={
+        active
+          ? 'rounded-lg bg-admin-primary px-4 py-2.5'
+          : 'rounded-lg border border-admin-border bg-white px-4 py-2.5 active:bg-admin-bg'
+      }
+    >
+      <Text
+        className={
+          active
+            ? 'text-xs font-semibold text-white'
+            : 'text-xs font-semibold text-admin-text'
+        }
+      >
+        {label}
+      </Text>
+    </Pressable>
   )
 }
 
