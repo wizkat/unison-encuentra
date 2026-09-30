@@ -1,7 +1,6 @@
 import {
   getFullObjectById,
   getObjectById,
-  markObjectReturned,
   type DashboardObject,
   type FullObject,
 } from '@/adapters/supabase/item-repository'
@@ -10,6 +9,7 @@ import {
   type ObjectPhoto,
 } from '@/adapters/supabase/photo-repository'
 import { EditObjectForm } from '@/components/dashboard/EditObjectForm'
+import { HandoverModal } from '@/components/dashboard/HandoverModal'
 import { canManageItems } from '@/domain'
 import { notify } from '@/lib/alert'
 import { useSession } from '@/providers/session-provider'
@@ -33,7 +33,6 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -44,9 +43,7 @@ const dateFormatter = new Intl.DateTimeFormat('es-MX', {
   year: 'numeric',
 })
 
-function statusInfo(
-  status: DashboardObject['status'],
-) {
+function statusInfo(status: DashboardObject['status']) {
   switch (status) {
     case 'available':
       return {
@@ -108,25 +105,24 @@ export default function ItemDetail() {
   const [errorMessage, setErrorMessage] =
     useState<string | null>(null)
 
-  const [handoverFormOpen, setHandoverFormOpen] =
+  /*
+   * Ahora el detalle utiliza exactamente el mismo modal de
+   * verificación y entrega que la Visión General.
+   */
+  const [handoverOpen, setHandoverOpen] =
     useState(false)
 
-  const [handoverRecipient, setHandoverRecipient] =
-    useState('')
+  const [photos, setPhotos] =
+    useState<ObjectPhoto[]>([])
 
-  const [handoverNote, setHandoverNote] =
-    useState('')
-
-  const [handoverSubmitting, setHandoverSubmitting] =
+  const [editMode, setEditMode] =
     useState(false)
 
-  const [photos, setPhotos] = useState<ObjectPhoto[]>([])
+  const [editingObject, setEditingObject] =
+    useState<FullObject | null>(null)
 
-  const [editMode, setEditMode] = useState(false)
-  const [editingObject, setEditingObject] = useState<FullObject | null>(
-    null,
-  )
-  const [editLoading, setEditLoading] = useState(false)
+  const [editLoading, setEditLoading] =
+    useState(false)
 
   useEffect(() => {
     if (!id) {
@@ -141,8 +137,7 @@ export default function ItemDetail() {
         setLoading(true)
         setErrorMessage(null)
 
-        const result =
-          await getObjectById(id)
+        const result = await getObjectById(id)
 
         if (mounted) {
           setItem(result)
@@ -188,13 +183,19 @@ export default function ItemDetail() {
           ? canManageItems(session.user) || item.isMine
           : false
 
-        const result = await listObjectPhotos(item.objectId, canManage)
+        const result = await listObjectPhotos(
+          item.objectId,
+          canManage,
+        )
 
         if (mounted) {
           setPhotos(result)
         }
       } catch (error) {
-        console.error('[ITEM DETAIL] Error cargando fotos:', error)
+        console.error(
+          '[ITEM DETAIL] Error cargando fotos:',
+          error,
+        )
       }
     }
 
@@ -205,47 +206,28 @@ export default function ItemDetail() {
     }
   }, [item, session])
 
-  const handleMarkReturned = async () => {
+  /*
+   * Se ejecuta cuando HandoverModal termina correctamente
+   * una entrega.
+   *
+   * No mostramos notify() porque HandoverModal ya contiene
+   * su propio modal de resultado.
+   */
+  const handleHandoverSuccess = async () => {
+    setHandoverOpen(false)
+
     if (!id) {
       return
     }
 
-    if (handoverRecipient.trim().length < 3) {
-      notify(
-        'Falta información',
-        'Especifica a quién se le entregó el objeto.',
-      )
-      return
-    }
-
-    if (handoverNote.trim().length < 10) {
-      notify(
-        'Falta información',
-        'Describe cómo se verificó (mínimo 10 caracteres).',
-      )
-      return
-    }
-
     try {
-      setHandoverSubmitting(true)
-      await markObjectReturned(id, handoverRecipient, handoverNote)
-      setHandoverRecipient('')
-      setHandoverNote('')
-      setHandoverFormOpen(false)
-
       const refreshed = await getObjectById(id)
       setItem(refreshed)
-
-      notify('Entrega registrada', 'El objeto ya fue entregado.')
     } catch (error) {
-      notify(
-        'No se pudo registrar la entrega',
-        error instanceof Error
-          ? error.message
-          : 'Inténtalo de nuevo más tarde.',
+      console.error(
+        '[ITEM DETAIL] Error actualizando objeto después de entrega:',
+        error,
       )
-    } finally {
-      setHandoverSubmitting(false)
     }
   }
 
@@ -264,10 +246,14 @@ export default function ItemDetail() {
 
     try {
       setEditLoading(true)
+
       const full = await getFullObjectById(id)
 
       if (!full) {
-        notify('Error', 'No se pudo cargar el objeto para editar.')
+        notify(
+          'Error',
+          'No se pudo cargar el objeto para editar.',
+        )
         return
       }
 
@@ -285,17 +271,22 @@ export default function ItemDetail() {
     }
   }
 
-  // Si se llegó aquí desde el lápiz de la tabla (?edit=1), entra
-  // directo a edición en vez de mostrar primero la vista de lectura.
-  // El ref evita que un refresco de `item` después de guardar (que
-  // cambia de referencia) vuelva a abrir el formulario solo.
+  /*
+   * Si se llegó aquí desde el lápiz de la tabla (?edit=1),
+   * entra directamente a edición.
+   */
   const autoEditRequestedRef = useRef(false)
 
   useEffect(() => {
-    if (edit === '1' && item && !autoEditRequestedRef.current) {
+    if (
+      edit === '1' &&
+      item &&
+      !autoEditRequestedRef.current
+    ) {
       autoEditRequestedRef.current = true
       void handleStartEdit()
     }
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [edit, item])
 
@@ -308,15 +299,16 @@ export default function ItemDetail() {
       setItem(refreshed)
     }
 
-    notify('Cambios guardados', 'El objeto fue actualizado.')
+    notify(
+      'Cambios guardados',
+      'El objeto fue actualizado.',
+    )
   }
 
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center bg-white">
-        <ActivityIndicator
-          color="#003366"
-        />
+        <ActivityIndicator color="#003366" />
 
         <Text className="mt-3 text-sm text-admin-muted">
           Cargando objeto...
@@ -328,7 +320,10 @@ export default function ItemDetail() {
   if (errorMessage) {
     return (
       <View className="flex-1 items-center justify-center gap-4 bg-white px-8">
-        <AlertTriangle size={40} color="#EF6C00" />
+        <AlertTriangle
+          size={40}
+          color="#EF6C00"
+        />
 
         <Text className="text-center text-lg font-semibold text-admin-text">
           No fue posible cargar el objeto
@@ -353,7 +348,10 @@ export default function ItemDetail() {
   if (!item) {
     return (
       <View className="flex-1 items-center justify-center gap-4 bg-white px-8">
-        <SearchX size={40} color="#7F8C8D" />
+        <SearchX
+          size={40}
+          color="#7F8C8D"
+        />
 
         <Text className="text-center text-lg font-semibold text-admin-text">
           No encontramos este objeto
@@ -377,15 +375,20 @@ export default function ItemDetail() {
 
   const status = statusInfo(item.status)
 
-  const isOperator = session ? canManageItems(session.user) : false
+  const isOperator = session
+    ? canManageItems(session.user)
+    : false
 
-  const isAvailable = item.status === 'available'
+  const isAvailable =
+    item.status === 'available'
 
   if (editMode && editingObject) {
     return (
       <ScrollView
         className="flex-1 bg-white"
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{
+          paddingBottom: 40,
+        }}
       >
         <View className="bg-admin-primary px-5 py-8">
           <SafeAreaView edges={['top']}>
@@ -396,8 +399,14 @@ export default function ItemDetail() {
               }}
               className="mb-6 flex-row items-center gap-1.5 self-start rounded-lg bg-white/10 px-4 py-2"
             >
-              <ArrowLeft size={16} color="#ffffff" />
-              <Text className="font-semibold text-white">Cancelar</Text>
+              <ArrowLeft
+                size={16}
+                color="#ffffff"
+              />
+
+              <Text className="font-semibold text-white">
+                Cancelar
+              </Text>
             </Pressable>
 
             <Text className="text-sm font-semibold uppercase text-white/70">
@@ -410,12 +419,17 @@ export default function ItemDetail() {
           </SafeAreaView>
         </View>
 
-        <SafeAreaView edges={['bottom']} className="px-5 pt-6">
+        <SafeAreaView
+          edges={['bottom']}
+          className="px-5 pt-6"
+        >
           <View className="rounded-2xl border border-admin-border bg-white p-5 shadow-sm">
             <EditObjectForm
               objectId={editingObject.objectId}
               initial={editingObject}
-              onSaved={() => void handleEditSaved()}
+              onSaved={() =>
+                void handleEditSaved()
+              }
               onCancel={() => {
                 setEditMode(false)
                 setEditingObject(null)
@@ -428,262 +442,240 @@ export default function ItemDetail() {
   }
 
   return (
-    <ScrollView
-      className="flex-1 bg-white"
-      contentContainerStyle={{
-        paddingBottom: 40,
-      }}
-    >
-      <View className="bg-admin-primary px-5 py-8">
-        <SafeAreaView edges={['top']}>
-          <Pressable
-            onPress={() => router.back()}
-            className="mb-6 flex-row items-center gap-1.5 self-start rounded-lg bg-white/10 px-4 py-2"
-          >
-            <ArrowLeft size={16} color="#ffffff" />
-
-            <Text className="font-semibold text-white">
-              Regresar
-            </Text>
-          </Pressable>
-
-          <Text className="text-sm font-semibold uppercase text-white/70">
-            Objeto encontrado
-          </Text>
-
-          <Text className="mt-2 text-3xl font-bold text-white">
-            {item.title}
-          </Text>
-
-          <Text className="mt-2 text-sm text-white/70">
-            ID: {item.objectId}
-          </Text>
-        </SafeAreaView>
-      </View>
-
-      {photos[0] ? (
-        <Image
-          source={{ uri: photos[0].url }}
-          style={{ width: '100%', aspectRatio: 4 / 3 }}
-          contentFit="cover"
-          transition={200}
-        />
-      ) : null}
-
-      <SafeAreaView
-        edges={['bottom']}
-        className="gap-6 px-5 pt-6"
+    <>
+      <ScrollView
+        className="flex-1 bg-white"
+        contentContainerStyle={{
+          paddingBottom: 40,
+        }}
       >
-        <View className="flex-row flex-wrap items-center justify-between gap-3">
-          <View
-            style={{
-              backgroundColor:
-                status.backgroundColor,
-            }}
-            className="rounded-full px-4 py-2"
-          >
-            <Text
-              style={{
-                color: status.textColor,
-              }}
-              className="text-sm font-semibold"
+        <View className="bg-admin-primary px-5 py-8">
+          <SafeAreaView edges={['top']}>
+            <Pressable
+              onPress={() => router.back()}
+              className="mb-6 flex-row items-center gap-1.5 self-start rounded-lg bg-white/10 px-4 py-2"
             >
-              {status.label}
+              <ArrowLeft
+                size={16}
+                color="#ffffff"
+              />
+
+              <Text className="font-semibold text-white">
+                Regresar
+              </Text>
+            </Pressable>
+
+            <Text className="text-sm font-semibold uppercase text-white/70">
+              Objeto encontrado
+            </Text>
+
+            <Text className="mt-2 text-3xl font-bold text-white">
+              {item.title}
+            </Text>
+
+            <Text className="mt-2 text-sm text-white/70">
+              ID: {item.objectId}
+            </Text>
+          </SafeAreaView>
+        </View>
+
+        {photos[0] ? (
+          <Image
+            source={{
+              uri: photos[0].url,
+            }}
+            style={{
+              width: '100%',
+              aspectRatio: 4 / 3,
+            }}
+            contentFit="cover"
+            transition={200}
+          />
+        ) : null}
+
+        <SafeAreaView
+          edges={['bottom']}
+          className="gap-6 px-5 pt-6"
+        >
+          <View className="flex-row flex-wrap items-center justify-between gap-3">
+            <View
+              style={{
+                backgroundColor:
+                  status.backgroundColor,
+              }}
+              className="rounded-full px-4 py-2"
+            >
+              <Text
+                style={{
+                  color: status.textColor,
+                }}
+                className="text-sm font-semibold"
+              >
+                {status.label}
+              </Text>
+            </View>
+
+            <Text className="text-xs text-admin-muted">
+              Reportado el{' '}
+              {dateFormatter.format(
+                item.createdAt,
+              )}
             </Text>
           </View>
 
-          <Text className="text-xs text-admin-muted">
-            Reportado el{' '}
-            {dateFormatter.format(
-              item.createdAt,
-            )}
-          </Text>
-        </View>
-
-        <View className="flex-row flex-wrap gap-2">
-          <InfoPill
-            icon={Tag}
-            label={item.categoryName}
-          />
-
-          <InfoPill
-            icon={MapPin}
-            label={item.building}
-          />
-
-          <InfoPill
-            icon={Building2}
-            label={item.campus}
-          />
-
-          {item.color ? (
-            <InfoPill
-              icon={Palette}
-              label={item.color}
-            />
-          ) : null}
-
-          {item.brand ? (
+          <View className="flex-row flex-wrap gap-2">
             <InfoPill
               icon={Tag}
-              label={item.brand}
+              label={item.categoryName}
             />
-          ) : null}
 
-          {item.model ? (
             <InfoPill
-              icon={Package}
-              label={item.model}
+              icon={MapPin}
+              label={item.building}
             />
-          ) : null}
-        </View>
 
-        <View className="rounded-2xl border border-admin-border bg-white p-5 shadow-sm">
-          <Text className="mb-2 text-sm font-semibold text-admin-text">
-            Descripción
-          </Text>
+            <InfoPill
+              icon={Building2}
+              label={item.campus}
+            />
 
-          <Text className="text-base leading-relaxed text-admin-muted">
-            {item.description}
-          </Text>
-        </View>
+            {item.color ? (
+              <InfoPill
+                icon={Palette}
+                label={item.color}
+              />
+            ) : null}
 
-        <View className="rounded-2xl bg-admin-bg p-5">
-          <Text className="text-sm font-semibold text-admin-text">
-            Información del reporte
-          </Text>
+            {item.brand ? (
+              <InfoPill
+                icon={Tag}
+                label={item.brand}
+              />
+            ) : null}
 
-          <View className="mt-4 gap-3">
-            <DetailRow
-              label="Fecha del suceso"
-              value={dateFormatter.format(
-                item.eventDate,
+            {item.model ? (
+              <InfoPill
+                icon={Package}
+                label={item.model}
+              />
+            ) : null}
+          </View>
+
+          <View className="rounded-2xl border border-admin-border bg-white p-5 shadow-sm">
+            <Text className="mb-2 text-sm font-semibold text-admin-text">
+              Descripción
+            </Text>
+
+            <Text className="text-base leading-relaxed text-admin-muted">
+              {item.description}
+            </Text>
+          </View>
+
+          <View className="rounded-2xl bg-admin-bg p-5">
+            <Text className="text-sm font-semibold text-admin-text">
+              Información del reporte
+            </Text>
+
+            <View className="mt-4 gap-3">
+              <DetailRow
+                label="Fecha del suceso"
+                value={dateFormatter.format(
+                  item.eventDate,
+                )}
+              />
+
+              <DetailRow
+                label="Estado"
+                value={status.label}
+              />
+
+              <DetailRow
+                label="Categoría"
+                value={item.categoryName}
+              />
+
+              <DetailRow
+                label="Ubicación"
+                value={`${item.building}, ${item.campus}`}
+              />
+            </View>
+          </View>
+
+          {isOperator && isAvailable ? (
+            <Pressable
+              onPress={() =>
+                void handleStartEdit()
+              }
+              disabled={editLoading}
+              className="flex-row items-center justify-center gap-2 rounded-xl border border-admin-border bg-white py-3 active:opacity-70"
+            >
+              {editLoading ? (
+                <ActivityIndicator
+                  color="#003366"
+                  size="small"
+                />
+              ) : (
+                <Pencil
+                  size={16}
+                  color="#003366"
+                />
               )}
-            />
 
-            <DetailRow
-              label="Estado"
-              value={status.label}
-            />
+              <Text className="text-sm font-semibold text-admin-primary">
+                Editar objeto
+              </Text>
+            </Pressable>
+          ) : null}
 
-            <DetailRow
-              label="Categoría"
-              value={item.categoryName}
-            />
+          {isAvailable && !isOperator ? (
+            <View className="rounded-xl bg-blue-50 p-4">
+              <Text className="text-sm font-semibold text-blue-900">
+                ¿Es tuyo?
+              </Text>
 
-            <DetailRow
-              label="Ubicación"
-              value={`${item.building}, ${item.campus}`}
-            />
-          </View>
-        </View>
+              <Text className="mt-1 text-sm leading-5 text-blue-800">
+                Acude a la oficina de objetos perdidos en{' '}
+                {item.building} para verificarlo en persona y
+                que te lo entreguen. No hay ningún trámite que
+                hacer aquí.
+              </Text>
+            </View>
+          ) : null}
 
-        {isOperator && isAvailable ? (
-          <Pressable
-            onPress={() => void handleStartEdit()}
-            disabled={editLoading}
-            className="flex-row items-center justify-center gap-2 rounded-xl border border-admin-border bg-white py-3 active:opacity-70"
-          >
-            {editLoading ? (
-              <ActivityIndicator color="#003366" size="small" />
-            ) : (
-              <Pencil size={16} color="#003366" />
-            )}
+          {isAvailable && isOperator ? (
+            <Pressable
+              onPress={() =>
+                setHandoverOpen(true)
+              }
+              className="items-center rounded-xl bg-admin-primary py-4 active:opacity-90"
+            >
+              <Text className="text-base font-semibold text-white">
+                Registrar entrega
+              </Text>
+            </Pressable>
+          ) : null}
+        </SafeAreaView>
+      </ScrollView>
 
-            <Text className="text-sm font-semibold text-admin-primary">
-              Editar objeto
-            </Text>
-          </Pressable>
-        ) : null}
-
-        {isAvailable && !isOperator ? (
-          <View className="rounded-xl bg-blue-50 p-4">
-            <Text className="text-sm font-semibold text-blue-900">
-              ¿Es tuyo?
-            </Text>
-
-            <Text className="mt-1 text-sm leading-5 text-blue-800">
-              Acude a la oficina de objetos perdidos en {item.building} para
-              verificarlo en persona y que te lo entreguen. No hay ningún
-              trámite que hacer aquí.
-            </Text>
-          </View>
-        ) : null}
-
-        {isAvailable && isOperator ? (
-          <View className="gap-3">
-            {handoverFormOpen ? (
-              <View className="gap-3 rounded-xl border border-admin-border p-4">
-                <View>
-                  <Text className="mb-2 text-sm font-semibold text-admin-text">
-                    ¿A quién se le entregó?
-                  </Text>
-
-                  <TextInput
-                    value={handoverRecipient}
-                    onChangeText={setHandoverRecipient}
-                    placeholder="Nombre y, si la tiene, matrícula..."
-                    className="rounded-lg border border-admin-border p-3 text-sm text-admin-text"
-                  />
-                </View>
-
-                <View>
-                  <Text className="mb-2 text-sm font-semibold text-admin-text">
-                    ¿Cómo se verificó?
-                  </Text>
-
-                  <TextInput
-                    value={handoverNote}
-                    onChangeText={setHandoverNote}
-                    placeholder="Ej. Mostró su credencial escolar, describió el contenido..."
-                    multiline
-                    numberOfLines={4}
-                    className="min-h-[96px] rounded-lg border border-admin-border p-3 text-sm text-admin-text"
-                    textAlignVertical="top"
-                  />
-                </View>
-
-                <View className="flex-row gap-3">
-                  <Pressable
-                    onPress={() => {
-                      setHandoverFormOpen(false)
-                      setHandoverRecipient('')
-                      setHandoverNote('')
-                    }}
-                    className="flex-1 items-center rounded-xl border border-admin-border py-3 active:opacity-70"
-                  >
-                    <Text className="text-sm font-semibold text-admin-text">
-                      Cancelar
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() => void handleMarkReturned()}
-                    disabled={handoverSubmitting}
-                    className="flex-1 items-center rounded-xl bg-admin-primary py-3 active:opacity-90"
-                  >
-                    <Text className="text-sm font-semibold text-white">
-                      {handoverSubmitting
-                        ? 'Guardando...'
-                        : 'Confirmar entrega'}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : (
-              <Pressable
-                onPress={() => setHandoverFormOpen(true)}
-                className="items-center rounded-xl bg-admin-primary py-4 active:opacity-90"
-              >
-                <Text className="text-base font-semibold text-white">
-                  Registrar entrega
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        ) : null}
-      </SafeAreaView>
-    </ScrollView>
+      {/*
+       * MISMO MODAL utilizado en Visión General.
+       * Aquí ya no existe un segundo flujo de entrega.
+       */}
+      <HandoverModal
+        objectId={
+          handoverOpen
+            ? item.objectId
+            : null
+        }
+        objectTitle={item.title}
+        onClose={() =>
+          setHandoverOpen(false)
+        }
+        onSuccess={() =>
+          void handleHandoverSuccess()
+        }
+      />
+    </>
   )
 }
 
@@ -696,7 +688,10 @@ function InfoPill({
 }) {
   return (
     <View className="flex-row items-center gap-1.5 rounded-full bg-admin-bg px-3 py-2">
-      <Icon size={12} color="#3F3F46" />
+      <Icon
+        size={12}
+        color="#3F3F46"
+      />
 
       <Text className="text-xs font-medium text-admin-text">
         {label}

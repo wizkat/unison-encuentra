@@ -1,33 +1,33 @@
 import {
-    createFoundObject,
-    getCategories,
-    getLocations,
-    type CategoryOption,
-    type LocationOption,
+  createFoundObject,
+  getCategories,
+  getLocations,
+  type CategoryOption,
+  type LocationOption,
 } from '@/adapters/supabase/item-repository'
 import {
-    uploadObjectPhoto,
-    type PreparedPhoto,
+  uploadObjectPhoto,
+  type PreparedPhoto,
 } from '@/adapters/supabase/photo-repository'
 import { notify } from '@/lib/alert'
 import { CalendarDays, Camera, CheckCircle2, Images, Package, X } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import {
-    ActivityIndicator,
-    Modal,
-    Platform,
-    Pressable,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  Text,
+  TextInput,
+  View,
 } from 'react-native'
 
 import DateTimePicker, {
   DateTimePickerEvent,
 } from '@react-native-community/datetimepicker'
 import { Image } from 'expo-image'
-import * as ImagePicker from 'expo-image-picker'
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
+import * as ImagePicker from 'expo-image-picker'
 
 const PHOTO_MAX_WIDTH = 1200
 const PHOTO_QUALITY = 0.7
@@ -631,18 +631,24 @@ const confirmSubmit = async () => {
       {/* Observaciones */}
       <View>
         <Text className="mb-2 font-medium text-admin-text">
-          Señas u observaciones
-        </Text>
+  Señas privadas de identificación
+</Text>
 
-        <TextInput
-          value={observations}
-          onChangeText={setObservations}
-          placeholder="Características adicionales que ayuden a identificarlo..."
-          multiline
-          numberOfLines={3}
-          textAlignVertical="top"
-          className="min-h-[90px] rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
-        />
+<Text className="mb-2 text-xs text-admin-muted">
+  Esta información no será visible para los estudiantes. Registra
+  características que permitan verificar al propietario, por ejemplo:
+  rayones, calcomanías, contenido, grabados o detalles particulares.
+</Text>
+
+<TextInput
+  value={observations}
+  onChangeText={setObservations}
+  placeholder="Ej. Tiene una calcomanía debajo y un rayón en la esquina..."
+  multiline
+  numberOfLines={3}
+  textAlignVertical="top"
+  className="min-h-[90px] rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
+/>
       </View>
 
       {/* Foto */}

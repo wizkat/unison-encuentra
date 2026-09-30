@@ -726,3 +726,63 @@ export async function markObjectReturned(
     throw new Error(`No se pudo registrar la entrega: ${error.message}`)
   }
 }
+
+export type OwnershipVerificationResult = 'failed' | 'passed'
+
+/**
+ * Registra un intento presencial de verificación de propiedad.
+ *
+ * Las señas privadas del objeto NO se envían aquí.
+ * Únicamente se registra lo que declaró la persona y el resultado
+ * determinado por el operador.
+ */
+export async function registerOwnershipVerification(
+  objectId: string,
+  claimant: string,
+  claimantAnswer: string,
+  result: OwnershipVerificationResult,
+): Promise<number> {
+  const trimmedClaimant = claimant.trim()
+  const trimmedAnswer = claimantAnswer.trim()
+
+  if (trimmedClaimant.length < 3) {
+    throw new Error(
+      'Especifica quién está reclamando el objeto.',
+    )
+  }
+
+  if (trimmedAnswer.length < 10) {
+    throw new Error(
+      'Describe lo que indicó la persona con al menos 10 caracteres.',
+    )
+  }
+
+  console.log(
+    '[ITEMS] Registrando verificación de propiedad:',
+    objectId,
+    result,
+  )
+
+  const { data, error } = await supabase.rpc(
+    'register_ownership_verification',
+    {
+      p_object_id: objectId,
+      p_claimant: trimmedClaimant,
+      p_claimant_answer: trimmedAnswer,
+      p_result: result,
+    },
+  )
+
+  if (error) {
+    console.error(
+      '[ITEMS] Error registrando verificación:',
+      error,
+    )
+
+    throw new Error(
+      `No se pudo registrar la verificación: ${error.message}`,
+    )
+  }
+
+  return data
+}

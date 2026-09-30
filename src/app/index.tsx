@@ -438,7 +438,6 @@ export default function Dashboard() {
   const handleHandoverSuccess = () => {
     setHandoverTarget(null)
     void fetchDashboardData()
-    notify('Entrega registrada', 'El objeto ya fue entregado.')
   }
 
   const activeSection =
