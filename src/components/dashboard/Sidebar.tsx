@@ -22,7 +22,7 @@ const NAV_ITEMS: {
 }[] = [
   { key: 'overview', icon: LayoutDashboard, label: 'Visión General', requiresManage: false },
   { key: 'register', icon: PackageSearch, label: 'Registrar objeto', requiresManage: true },
-  { key: 'returned', icon: PackageCheck, label: 'Entregados', requiresManage: true },
+  { key: 'returned', icon: PackageCheck, label: 'Entregados', requiresManage: false },
   { key: 'users', icon: UsersIcon, label: 'Usuarios', requiresManage: true, requiresAdmin: true },
   { key: 'settings', icon: Settings, label: 'Configuración', requiresManage: true },
 ]

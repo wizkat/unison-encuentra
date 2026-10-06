@@ -451,48 +451,75 @@ export function ReturnedObjectsTable() {
       )}
 
       {total > 0 ? (
-        <View className="flex-row items-center justify-between">
-          <Text className="text-xs text-admin-muted">
-            Página {currentPage} de {totalPages}
+  <View className="flex-row flex-wrap items-center justify-between gap-3">
+    <Text className="text-xs text-admin-muted">
+      Página {currentPage} de {totalPages} · {total}{' '}
+      {total === 1 ? 'objeto' : 'objetos'}
+    </Text>
+
+    <View className="flex-row flex-wrap items-center gap-2">
+      <Pressable
+        onPress={() =>
+          setPage((current) => Math.max(1, current - 1))
+        }
+        disabled={currentPage === 1 || loading}
+        className={`rounded-lg border border-admin-border px-3 py-2 ${
+          currentPage === 1 || loading
+            ? 'opacity-40'
+            : 'active:opacity-70'
+        }`}
+      >
+        <Text className="text-xs font-semibold text-admin-text">
+          Anterior
+        </Text>
+      </Pressable>
+
+      {Array.from(
+        { length: totalPages },
+        (_, index) => index + 1,
+      ).map((pageNumber) => (
+        <Pressable
+          key={pageNumber}
+          disabled={loading}
+          onPress={() => setPage(pageNumber)}
+          className={`h-9 min-w-9 items-center justify-center rounded-lg px-2 ${
+            currentPage === pageNumber
+              ? 'bg-admin-primary'
+              : 'border border-admin-border bg-white'
+          }`}
+        >
+          <Text
+            className={`text-xs font-bold ${
+              currentPage === pageNumber
+                ? 'text-white'
+                : 'text-admin-text'
+            }`}
+          >
+            {pageNumber}
           </Text>
+        </Pressable>
+      ))}
 
-          <View className="flex-row items-center gap-2">
-            <Pressable
-              onPress={() =>
-                setPage((current) => Math.max(1, current - 1))
-              }
-              disabled={currentPage === 1 || loading}
-              className={`rounded-lg border border-admin-border px-3 py-2 ${
-                currentPage === 1 || loading
-                  ? 'opacity-40'
-                  : 'active:opacity-70'
-              }`}
-            >
-              <Text className="text-xs font-semibold text-admin-text">
-                Anterior
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() =>
-                setPage((current) =>
-                  Math.min(totalPages, current + 1),
-                )
-              }
-              disabled={currentPage >= totalPages || loading}
-              className={`rounded-lg border border-admin-border px-3 py-2 ${
-                currentPage >= totalPages || loading
-                  ? 'opacity-40'
-                  : 'active:opacity-70'
-              }`}
-            >
-              <Text className="text-xs font-semibold text-admin-text">
-                Siguiente
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
+      <Pressable
+        onPress={() =>
+          setPage((current) =>
+            Math.min(totalPages, current + 1),
+          )
+        }
+        disabled={currentPage >= totalPages || loading}
+        className={`rounded-lg border border-admin-border px-3 py-2 ${
+          currentPage >= totalPages || loading
+            ? 'opacity-40'
+            : 'active:opacity-70'
+        }`}
+      >
+        <Text className="text-xs font-semibold text-admin-text">
+          Siguiente
+        </Text>
+      </Pressable>
+    </View>
+  </View>
+) : null}
 
       {selected ? (
         <DetailCard
@@ -655,7 +682,7 @@ function HeaderCell({
   return (
     <View
       style={{ flex }}
-      className="px-4 py-3.5"
+      className="px-4 py-2.5"
     >
       <Text className="text-[11px] font-semibold uppercase tracking-wide text-admin-muted">
         {label}
@@ -674,7 +701,7 @@ function Cell({
   return (
     <View
       style={{ flex }}
-      className="px-4 py-3.5"
+      className="px-4 py-2.5"
     >
       {children}
     </View>

@@ -6,8 +6,10 @@ import {
   type DashboardObject,
   type LocationOption,
 } from '@/adapters/supabase/item-repository'
+import { DeliveryDisputesTable } from '@/components/dashboard/DeliveryDisputesTable'
 import { FilterCard } from '@/components/dashboard/FilterCard'
 import { HandoverModal } from '@/components/dashboard/HandoverModal'
+import { RecentReturnedObjects } from '@/components/dashboard/RecentReturnedObjects'
 import { RegisterObjectForm } from '@/components/dashboard/RegisterObjectForm'
 import { ReportsTable } from '@/components/dashboard/ReportsTable'
 import { ReturnedObjectsTable } from '@/components/dashboard/ReturnedObjectsTable'
@@ -169,6 +171,9 @@ export default function Dashboard() {
   const [sidebarOpen, setSidebarOpen] =
     useState(false)
 
+  const [returnedAdminTab, setReturnedAdminTab] =
+  useState<'history' | 'disputes'>('history')
+
   const [activeNav, setActiveNav] =
     useState('overview')
 
@@ -200,21 +205,20 @@ export default function Dashboard() {
    * un estado obsoleto), lo regresamos al listado.
    */
   useEffect(() => {
-    if (
-      !canManage &&
-      (activeNav === 'register' ||
-        activeNav === 'returned' ||
-        activeNav === 'users' ||
-        activeNav === 'settings')
-    ) {
-      setActiveNav('overview')
-      return
-    }
+  if (
+    !canManage &&
+    (activeNav === 'register' ||
+      activeNav === 'users' ||
+      activeNav === 'settings')
+  ) {
+    setActiveNav('overview')
+    return
+  }
 
-    if (!isAdmin && activeNav === 'users') {
-      setActiveNav('overview')
-    }
-  }, [canManage, isAdmin, activeNav])
+  if (!isAdmin && activeNav === 'users') {
+    setActiveNav('overview')
+  }
+}, [canManage, isAdmin, activeNav])
 
   /**
    * Trae objetos, categorías y ubicaciones desde Supabase.
@@ -685,17 +689,75 @@ export default function Dashboard() {
             </View>
           )}
 
-          {activeNav === 'returned' && canManage && (
-            <View>
-              <SectionHeader
-                icon={activeSection.icon}
-                title={activeSection.title}
-                subtitle={activeSection.subtitle}
-              />
+          {activeNav === 'returned' && (
+  <View>
+    <SectionHeader
+      icon={activeSection.icon}
+      title={activeSection.title}
+      subtitle={
+        canManage
+          ? 'Historial de entregas y gestión de disputas'
+          : 'Entregas registradas durante las últimas 48 horas'
+      }
+    />
 
-              <ReturnedObjectsTable />
-            </View>
-          )}
+    {canManage ? (
+      <>
+        <View className="mb-5 flex-row gap-2">
+          <Pressable
+            onPress={() =>
+              setReturnedAdminTab('history')
+            }
+            className={`rounded-xl px-4 py-2.5 ${
+              returnedAdminTab === 'history'
+                ? 'bg-admin-primary'
+                : 'border border-admin-border bg-white'
+            }`}
+          >
+            <Text
+              className={`text-sm font-semibold ${
+                returnedAdminTab === 'history'
+                  ? 'text-white'
+                  : 'text-admin-text'
+              }`}
+            >
+              Historial de entregas
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() =>
+              setReturnedAdminTab('disputes')
+            }
+            className={`rounded-xl px-4 py-2.5 ${
+              returnedAdminTab === 'disputes'
+                ? 'bg-admin-primary'
+                : 'border border-admin-border bg-white'
+            }`}
+          >
+            <Text
+              className={`text-sm font-semibold ${
+                returnedAdminTab === 'disputes'
+                  ? 'text-white'
+                  : 'text-admin-text'
+              }`}
+            >
+              Disputas
+            </Text>
+          </Pressable>
+        </View>
+
+        {returnedAdminTab === 'history' ? (
+          <ReturnedObjectsTable />
+        ) : (
+          <DeliveryDisputesTable />
+        )}
+      </>
+    ) : (
+      <RecentReturnedObjects />
+    )}
+  </View>
+)}
 
           {activeNav === 'users' && isAdmin && (
             <View>

@@ -854,3 +854,314 @@ export async function registerOwnershipVerification(
 
   return data
 }
+
+// ============================================================
+// DISPUTAS DE ENTREGAS
+// ============================================================
+
+export type DeliveryDisputeStatus = 'open' | 'resolved'
+
+/**
+ * Información pública de una entrega reciente.
+ *
+ * IMPORTANTE:
+ * Esta información proviene de recent_returned_objects.
+ * No contiene:
+ * - señas privadas
+ * - observaciones
+ * - handover_note
+ * - nombre de quien recibió el objeto
+ */
+export interface RecentReturnedObject {
+  objectId: string
+  title: string
+  description: string
+  color: string | null
+  brand: string | null
+  model: string | null
+
+  categoryId: string
+  categoryName: string
+  isSensitive: boolean
+
+  locationId: string
+  campus: string
+  building: string
+
+  eventDate: Date
+  returnedAt: Date
+
+  disputeDeadline: Date
+  canDispute: boolean
+}
+
+/**
+ * Disputa registrada por un usuario.
+ */
+export interface DeliveryDispute {
+  disputeId: number
+  objectId: string
+  openedBy: string
+  reason: string
+  status: DeliveryDisputeStatus
+  openedAt: Date
+
+  resolvedAt: Date | null
+  resolvedBy: string | null
+  resolutionNote: string | null
+}
+
+/**
+ * Obtiene las entregas que pueden mostrarse a los usuarios.
+ *
+ * La propia vista de Supabase limita los resultados a objetos
+ * entregados durante las últimas 48 horas.
+ */
+export async function getRecentReturnedObjects(): Promise<
+  RecentReturnedObject[]
+> {
+  console.log('[ITEMS] Cargando entregas recientes...')
+
+  const { data, error } = await supabase
+    .from('recent_returned_objects')
+    .select(`
+      object_id,
+      title,
+      description,
+      color,
+      brand,
+      model,
+      category_id,
+      category_label,
+      is_sensitive,
+      location_id,
+      campus,
+      building,
+      event_date,
+      concluded_at,
+      dispute_deadline,
+      can_dispute
+    `)
+    .order('concluded_at', {
+      ascending: false,
+    })
+
+  if (error) {
+    console.error(
+      '[ITEMS] Error cargando entregas recientes:',
+      error,
+    )
+
+    throw new Error(
+      'No se pudieron cargar las entregas recientes.',
+    )
+  }
+
+  return (data ?? [])
+    .filter(
+      (item) =>
+        item.object_id !== null &&
+        item.title !== null &&
+        item.event_date !== null &&
+        item.concluded_at !== null &&
+        item.dispute_deadline !== null,
+    )
+    .map((item) => ({
+      objectId: String(item.object_id),
+
+      title: item.title ?? 'Sin nombre',
+      description: item.description ?? '',
+
+      color: item.color,
+      brand: item.brand,
+      model: item.model,
+
+      categoryId:
+        item.category_id !== null
+          ? String(item.category_id)
+          : '',
+
+      categoryName:
+        item.category_label ?? 'Sin categoría',
+
+      isSensitive:
+        item.is_sensitive ?? false,
+
+      locationId:
+        item.location_id !== null
+          ? String(item.location_id)
+          : '',
+
+      campus:
+        item.campus ?? 'Sin campus',
+
+      building:
+        item.building ?? 'Sin ubicación',
+
+      eventDate:
+        new Date(item.event_date as string),
+
+      returnedAt:
+        new Date(item.concluded_at as string),
+
+      disputeDeadline:
+        new Date(item.dispute_deadline as string),
+
+      canDispute:
+        item.can_dispute ?? false,
+    }))
+}
+
+/**
+ * Abre una disputa sobre una entrega.
+ *
+ * La validación real de las 48 horas ocurre también en PostgreSQL.
+ * Por lo tanto, no depende solamente de lo que muestre la interfaz.
+ */
+export async function openDeliveryDispute(
+  objectId: string,
+  reason: string,
+): Promise<number> {
+  const trimmedReason = reason.trim()
+
+  if (trimmedReason.length < 10) {
+    throw new Error(
+      'Explica el motivo de la disputa con al menos 10 caracteres.',
+    )
+  }
+
+  console.log(
+    '[ITEMS] Abriendo disputa de entrega:',
+    objectId,
+  )
+
+  const { data, error } = await supabase.rpc(
+    'open_delivery_dispute',
+    {
+      p_object_id: objectId,
+      p_reason: trimmedReason,
+    },
+  )
+
+  if (error) {
+    console.error(
+      '[ITEMS] Error abriendo disputa:',
+      error,
+    )
+
+    throw new Error(
+      `No se pudo abrir la disputa: ${error.message}`,
+    )
+  }
+
+  return data
+}
+
+/**
+ * Obtiene las disputas visibles para el usuario actual.
+ *
+ * RLS se encarga de que:
+ * - un miembro vea únicamente las suyas;
+ * - operador/admin pueda ver todas.
+ */
+export async function getDeliveryDisputes(): Promise<
+  DeliveryDispute[]
+> {
+  console.log('[ITEMS] Cargando disputas...')
+
+  const { data, error } = await supabase
+    .from('delivery_disputes')
+    .select(`
+      dispute_id,
+      object_id,
+      opened_by,
+      reason,
+      status,
+      opened_at,
+      resolved_at,
+      resolved_by,
+      resolution_note
+    `)
+    .order('opened_at', {
+      ascending: false,
+    })
+
+  if (error) {
+    console.error(
+      '[ITEMS] Error cargando disputas:',
+      error,
+    )
+
+    throw new Error(
+      'No se pudieron cargar las disputas.',
+    )
+  }
+
+  return (data ?? []).map((item) => ({
+    disputeId: item.dispute_id,
+
+    objectId: item.object_id,
+    openedBy: item.opened_by,
+
+    reason: item.reason,
+
+    status:
+      item.status as DeliveryDisputeStatus,
+
+    openedAt:
+      new Date(item.opened_at),
+
+    resolvedAt:
+      item.resolved_at
+        ? new Date(item.resolved_at)
+        : null,
+
+    resolvedBy:
+      item.resolved_by ?? null,
+
+    resolutionNote:
+      item.resolution_note ?? null,
+  }))
+}
+
+/**
+ * Resuelve una disputa después de la revisión presencial.
+ *
+ * Solo operador/admin puede ejecutar esta función.
+ */
+export async function resolveDeliveryDispute(
+  disputeId: number,
+  resolutionNote: string,
+): Promise<void> {
+  const trimmedNote = resolutionNote.trim()
+
+  if (trimmedNote.length < 10) {
+    throw new Error(
+      'Describe la resolución con al menos 10 caracteres.',
+    )
+  }
+
+  console.log(
+    '[ITEMS] Resolviendo disputa:',
+    disputeId,
+  )
+
+  const { error } = await supabase.rpc(
+    'resolve_delivery_dispute',
+    {
+      p_dispute_id: disputeId,
+      p_resolution_note: trimmedNote,
+    },
+  )
+
+  if (error) {
+    console.error(
+      '[ITEMS] Error resolviendo disputa:',
+      error,
+    )
+
+    throw new Error(
+      `No se pudo resolver la disputa: ${error.message}`,
+    )
+  }
+}
