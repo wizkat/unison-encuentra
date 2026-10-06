@@ -1,14 +1,27 @@
 import {
   getReturnedObjects,
   type ReturnedObject,
+  type ReturnedObjectsFilters,
 } from '@/adapters/supabase/item-repository'
 import { notify } from '@/lib/alert'
-import { PackageCheck, SearchX, User } from 'lucide-react-native'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import DateTimePicker, {
+  type DateTimePickerEvent,
+} from '@react-native-community/datetimepicker'
+import {
+  CalendarDays,
+  PackageCheck,
+  Search,
+  SearchX,
+  User,
+  X,
+} from 'lucide-react-native'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native'
@@ -19,22 +32,47 @@ const dateFormatter = new Intl.DateTimeFormat('es-MX', {
   year: 'numeric',
 })
 
-const PAGE_SIZE = 10
+const PAGE_SIZE = 12
 
-// Objeto, categoría/ubicación, entregado a, fecha. Sin columna de
-// acciones editables: un objeto entregado no se edita ni se borra
-// desde aquí, solo se consulta.
 const COLUMN_FLEX = [2.2, 1.8, 1.8, 1]
 
-function EmptyState() {
+function formatInputDate(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+
+  return `${year}-${month}-${day}`
+}
+
+function parseInputDate(value: string): Date {
+  if (!value) {
+    return new Date()
+  }
+
+  const [year, month, day] = value.split('-').map(Number)
+
+  return new Date(year, month - 1, day)
+}
+
+function displayFilterDate(value: string): string {
+  if (!value) {
+    return ''
+  }
+
+  return dateFormatter.format(parseInputDate(value))
+}
+
+function EmptyState({ filtered }: { filtered: boolean }) {
   return (
     <View className="items-center gap-3 px-4 py-14">
       <View className="h-12 w-12 items-center justify-center rounded-full bg-admin-bg">
         <SearchX size={22} color="#7F8C8D" />
       </View>
 
-      <Text className="text-sm text-admin-muted">
-        Todavía no se ha entregado ningún objeto.
+      <Text className="text-center text-sm text-admin-muted">
+        {filtered
+          ? 'No se encontraron objetos con esos filtros.'
+          : 'Todavía no se ha entregado ningún objeto.'}
       </Text>
     </View>
   )
@@ -47,72 +85,253 @@ export function ReturnedObjectsTable() {
   const [items, setItems] = useState<ReturnedObject[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
   const [selected, setSelected] = useState<ReturnedObject | null>(null)
 
+  const [objectFilter, setObjectFilter] = useState('')
+  const [locationFilter, setLocationFilter] = useState('')
+  const [returnedToFilter, setReturnedToFilter] = useState('')
+  const [dateFilter, setDateFilter] = useState('')
+
+  const [showNativeDatePicker, setShowNativeDatePicker] =
+    useState(false)
+
+  const filters: ReturnedObjectsFilters = {
+    object: objectFilter,
+    location: locationFilter,
+    returnedTo: returnedToFilter,
+    returnedDate: dateFilter,
+  }
+
+  const hasFilters =
+    objectFilter.trim().length > 0 ||
+    locationFilter.trim().length > 0 ||
+    returnedToFilter.trim().length > 0 ||
+    dateFilter.length > 0
+
+  const load = useCallback(async () => {
+    try {
+      setLoading(true)
+
+      const result = await getReturnedObjects(page, {
+        object: objectFilter,
+        location: locationFilter,
+        returnedTo: returnedToFilter,
+        returnedDate: dateFilter,
+      })
+
+      setItems(result.items)
+      setTotal(result.total)
+    } catch (error) {
+      notify(
+        'Error',
+        error instanceof Error
+          ? error.message
+          : 'No se pudieron cargar los objetos entregados.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }, [
+    page,
+    objectFilter,
+    locationFilter,
+    returnedToFilter,
+    dateFilter,
+  ])
+
   useEffect(() => {
-    let mounted = true
+    const timeout = setTimeout(() => {
+      void load()
+    }, 300)
 
-    const load = async () => {
-      try {
-        setLoading(true)
-        const result = await getReturnedObjects()
+    return () => clearTimeout(timeout)
+  }, [load])
 
-        if (mounted) {
-          setItems(result)
-        }
-      } catch (error) {
-        notify(
-          'Error',
-          error instanceof Error
-            ? error.message
-            : 'No se pudieron cargar los objetos entregados.',
-        )
-      } finally {
-        if (mounted) {
-          setLoading(false)
-        }
-      }
-    }
+  useEffect(() => {
+    setPage(1)
+  }, [
+    objectFilter,
+    locationFilter,
+    returnedToFilter,
+    dateFilter,
+  ])
 
-    void load()
-
-    return () => {
-      mounted = false
-    }
-  }, [])
-
-  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
 
-  const paginated = useMemo(
-    () =>
-      items.slice(
-        (currentPage - 1) * PAGE_SIZE,
-        currentPage * PAGE_SIZE,
-      ),
-    [items, currentPage],
-  )
+  const clearFilters = () => {
+    setObjectFilter('')
+    setLocationFilter('')
+    setReturnedToFilter('')
+    setDateFilter('')
+    setPage(1)
+  }
 
-  if (loading) {
-    return (
-      <View className="items-center rounded-2xl border border-admin-border bg-white py-14 shadow-sm">
-        <ActivityIndicator color="#003366" />
-        <Text className="mt-3 text-sm text-admin-muted">
-          Cargando objetos entregados...
-        </Text>
-      </View>
-    )
+  const handleNativeDateChange = (
+    event: DateTimePickerEvent,
+    selectedDate?: Date,
+  ) => {
+    setShowNativeDatePicker(false)
+
+    if (event.type === 'dismissed' || !selectedDate) {
+      return
+    }
+
+    setDateFilter(formatInputDate(selectedDate))
   }
 
   return (
-    <View className="gap-3">
-      {items.length === 0 ? (
+    <View className="gap-4">
+      <View className="rounded-2xl border border-admin-border bg-white p-4 shadow-sm">
+        <View className="mb-4 flex-row items-center justify-between">
+          <View className="flex-row items-center gap-2">
+            <Search size={17} color="#003366" />
+
+            <Text className="text-sm font-bold text-admin-text">
+              Buscar y filtrar
+            </Text>
+          </View>
+
+          {hasFilters ? (
+            <Pressable
+              onPress={clearFilters}
+              className="flex-row items-center gap-1 rounded-lg px-2 py-1.5 active:opacity-60"
+            >
+              <X size={14} color="#7F8C8D" />
+
+              <Text className="text-xs font-semibold text-admin-muted">
+                Limpiar filtros
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        <View
+          className={
+            isCompact
+              ? 'gap-3'
+              : 'flex-row items-end gap-3'
+          }
+        >
+          <FilterField
+            label="Objeto"
+            value={objectFilter}
+            onChangeText={setObjectFilter}
+            placeholder="Ej. Laptop, iPhone..."
+          />
+
+          <FilterField
+            label="Ubicación original"
+            value={locationFilter}
+            onChangeText={setLocationFilter}
+            placeholder="Ej. Biblioteca..."
+          />
+
+          <FilterField
+            label="Entregado a"
+            value={returnedToFilter}
+            onChangeText={setReturnedToFilter}
+            placeholder="Ej. Student001..."
+          />
+
+          <View className="flex-1">
+            <Text className="mb-2 text-xs font-semibold text-admin-muted">
+              Fecha de entrega
+            </Text>
+
+            {Platform.OS === 'web' ? (
+              <View className="h-[42px] justify-center rounded-lg border border-admin-border bg-white px-3">
+                <input
+                  type="date"
+                  value={dateFilter}
+                  max={formatInputDate(new Date())}
+                  onChange={(event) =>
+                    setDateFilter(event.target.value)
+                  }
+                  style={{
+                    width: '100%',
+                    border: 'none',
+                    outline: 'none',
+                    background: 'transparent',
+                    color: '#2C3E50',
+                    fontSize: 14,
+                    fontFamily: 'inherit',
+                  }}
+                />
+              </View>
+            ) : (
+              <>
+                <Pressable
+                  onPress={() => setShowNativeDatePicker(true)}
+                  className="h-[42px] flex-row items-center justify-between rounded-lg border border-admin-border bg-white px-3"
+                >
+                  <Text
+                    className={
+                      dateFilter
+                        ? 'text-sm text-admin-text'
+                        : 'text-sm text-admin-muted'
+                    }
+                  >
+                    {dateFilter
+                      ? displayFilterDate(dateFilter)
+                      : 'Seleccionar fecha'}
+                  </Text>
+
+                  <CalendarDays size={16} color="#7F8C8D" />
+                </Pressable>
+
+                {showNativeDatePicker ? (
+                  <DateTimePicker
+                    value={parseInputDate(dateFilter)}
+                    mode="date"
+                    maximumDate={new Date()}
+                    onChange={handleNativeDateChange}
+                  />
+                ) : null}
+              </>
+            )}
+          </View>
+        </View>
+      </View>
+
+      <View className="flex-row items-center justify-between px-1">
+        <View>
+          <Text className="text-sm font-semibold text-admin-text">
+            {total} {total === 1 ? 'objeto encontrado' : 'objetos encontrados'}
+          </Text>
+
+          <Text className="mt-0.5 text-[11px] text-admin-muted">
+            Se muestran máximo 12 objetos por página.
+          </Text>
+        </View>
+
+        <Pressable
+          onPress={() => void load()}
+          disabled={loading}
+          className="rounded-lg border border-admin-border px-3 py-2 active:opacity-60"
+        >
+          <Text className="text-xs font-semibold text-admin-text">
+            Actualizar
+          </Text>
+        </Pressable>
+      </View>
+
+      {loading ? (
+        <View className="items-center rounded-2xl border border-admin-border bg-white py-14 shadow-sm">
+          <ActivityIndicator color="#003366" />
+
+          <Text className="mt-3 text-sm text-admin-muted">
+            Cargando objetos entregados...
+          </Text>
+        </View>
+      ) : items.length === 0 ? (
         <View className="overflow-hidden rounded-2xl border border-admin-border bg-white shadow-sm">
-          <EmptyState />
+          <EmptyState filtered={hasFilters} />
         </View>
       ) : isCompact ? (
         <View className="gap-3">
-          {paginated.map((item) => (
+          {items.map((item) => (
             <Pressable
               key={item.objectId}
               onPress={() => setSelected(item)}
@@ -129,8 +348,16 @@ export function ReturnedObjectsTable() {
                 {item.categoryName}
               </Text>
 
+              <Text
+                numberOfLines={1}
+                className="text-xs text-admin-muted"
+              >
+                {item.building}, {item.campus}
+              </Text>
+
               <View className="flex-row items-center gap-1">
                 <User size={12} color="#7F8C8D" />
+
                 <Text
                   numberOfLines={1}
                   className="flex-1 text-xs text-admin-muted"
@@ -149,12 +376,18 @@ export function ReturnedObjectsTable() {
         <View className="overflow-hidden rounded-2xl border border-admin-border bg-white shadow-sm">
           <View className="flex-row border-b border-admin-border bg-admin-bg">
             <HeaderCell flex={COLUMN_FLEX[0]} label="Objeto" />
-            <HeaderCell flex={COLUMN_FLEX[1]} label="Ubicación original" />
+            <HeaderCell
+              flex={COLUMN_FLEX[1]}
+              label="Ubicación original"
+            />
             <HeaderCell flex={COLUMN_FLEX[2]} label="Entregado a" />
-            <HeaderCell flex={COLUMN_FLEX[3]} label="Fecha de entrega" />
+            <HeaderCell
+              flex={COLUMN_FLEX[3]}
+              label="Fecha de entrega"
+            />
           </View>
 
-          {paginated.map((item, index) => (
+          {items.map((item, index) => (
             <Pressable
               key={item.objectId}
               onPress={() => setSelected(item)}
@@ -182,7 +415,10 @@ export function ReturnedObjectsTable() {
 
               <Cell flex={COLUMN_FLEX[1]}>
                 <View>
-                  <Text numberOfLines={1} className="text-sm text-admin-text">
+                  <Text
+                    numberOfLines={1}
+                    className="text-sm text-admin-text"
+                  >
                     {item.building}
                   </Text>
 
@@ -196,7 +432,10 @@ export function ReturnedObjectsTable() {
               </Cell>
 
               <Cell flex={COLUMN_FLEX[2]}>
-                <Text numberOfLines={1} className="text-sm text-admin-text">
+                <Text
+                  numberOfLines={1}
+                  className="text-sm text-admin-text"
+                >
                   {item.returnedTo}
                 </Text>
               </Cell>
@@ -211,7 +450,7 @@ export function ReturnedObjectsTable() {
         </View>
       )}
 
-      {items.length > 0 && totalPages > 1 ? (
+      {total > 0 ? (
         <View className="flex-row items-center justify-between">
           <Text className="text-xs text-admin-muted">
             Página {currentPage} de {totalPages}
@@ -219,10 +458,14 @@ export function ReturnedObjectsTable() {
 
           <View className="flex-row items-center gap-2">
             <Pressable
-              onPress={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
+              onPress={() =>
+                setPage((current) => Math.max(1, current - 1))
+              }
+              disabled={currentPage === 1 || loading}
               className={`rounded-lg border border-admin-border px-3 py-2 ${
-                currentPage === 1 ? 'opacity-40' : 'active:opacity-70'
+                currentPage === 1 || loading
+                  ? 'opacity-40'
+                  : 'active:opacity-70'
               }`}
             >
               <Text className="text-xs font-semibold text-admin-text">
@@ -231,10 +474,14 @@ export function ReturnedObjectsTable() {
             </Pressable>
 
             <Pressable
-              onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
+              onPress={() =>
+                setPage((current) =>
+                  Math.min(totalPages, current + 1),
+                )
+              }
+              disabled={currentPage >= totalPages || loading}
               className={`rounded-lg border border-admin-border px-3 py-2 ${
-                currentPage === totalPages
+                currentPage >= totalPages || loading
                   ? 'opacity-40'
                   : 'active:opacity-70'
               }`}
@@ -248,8 +495,38 @@ export function ReturnedObjectsTable() {
       ) : null}
 
       {selected ? (
-        <DetailCard item={selected} onClose={() => setSelected(null)} />
+        <DetailCard
+          item={selected}
+          onClose={() => setSelected(null)}
+        />
       ) : null}
+    </View>
+  )
+}
+
+function FilterField({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+}: {
+  label: string
+  value: string
+  onChangeText: (value: string) => void
+  placeholder: string
+}) {
+  return (
+    <View className="flex-1">
+      <Text className="mb-2 text-xs font-semibold text-admin-muted">
+        {label}
+      </Text>
+
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        className="h-[42px] rounded-lg border border-admin-border bg-white px-3 text-sm text-admin-text"
+      />
     </View>
   )
 }
@@ -274,7 +551,10 @@ function DetailCard({
           </Text>
         </View>
 
-        <Pressable onPress={onClose} className="px-2 py-1 active:opacity-60">
+        <Pressable
+          onPress={onClose}
+          className="px-2 py-1 active:opacity-60"
+        >
           <Text className="text-xs font-semibold text-admin-muted">
             Cerrar
           </Text>
@@ -292,23 +572,31 @@ function DetailCard({
       </View>
 
       <View className="gap-2 rounded-xl bg-admin-bg p-4">
-        <DetailRow label="Categoría" value={item.categoryName} />
+        <DetailRow
+          label="Categoría"
+          value={item.categoryName}
+        />
+
         <DetailRow
           label="Ubicación original"
           value={`${item.building}, ${item.campus}`}
         />
+
         <DetailRow
           label="Fecha del suceso"
           value={dateFormatter.format(item.eventDate)}
         />
+
         <DetailRow
           label="Entregado a"
           value={item.returnedTo}
         />
+
         <DetailRow
           label="Fecha de entrega"
           value={dateFormatter.format(item.returnedAt)}
         />
+
         <DetailRow
           label="Cómo se verificó"
           value={item.handoverNote}
@@ -322,7 +610,9 @@ function DetailCard({
 function InfoPill({ label }: { label: string }) {
   return (
     <View className="rounded-full bg-admin-bg px-3 py-1.5">
-      <Text className="text-xs font-medium text-admin-text">{label}</Text>
+      <Text className="text-xs font-medium text-admin-text">
+        {label}
+      </Text>
     </View>
   )
 }
@@ -344,7 +634,10 @@ function DetailRow({
           : 'flex-row justify-between gap-4 border-b border-admin-border py-1'
       }
     >
-      <Text className="text-xs text-admin-muted">{label}</Text>
+      <Text className="text-xs text-admin-muted">
+        {label}
+      </Text>
+
       <Text className="flex-1 text-right text-xs font-medium text-admin-text">
         {value}
       </Text>
@@ -352,9 +645,18 @@ function DetailRow({
   )
 }
 
-function HeaderCell({ flex, label }: { flex: number; label: string }) {
+function HeaderCell({
+  flex,
+  label,
+}: {
+  flex: number
+  label: string
+}) {
   return (
-    <View style={{ flex }} className="px-4 py-3.5">
+    <View
+      style={{ flex }}
+      className="px-4 py-3.5"
+    >
       <Text className="text-[11px] font-semibold uppercase tracking-wide text-admin-muted">
         {label}
       </Text>
@@ -370,7 +672,10 @@ function Cell({
   children: ReactNode
 }) {
   return (
-    <View style={{ flex }} className="px-4 py-3.5">
+    <View
+      style={{ flex }}
+      className="px-4 py-3.5"
+    >
       {children}
     </View>
   )

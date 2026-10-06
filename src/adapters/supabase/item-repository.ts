@@ -389,32 +389,95 @@ export async function getObjectById(
  * objects_returned, una vista que hereda las políticas RLS de la
  * tabla base: para quien no es operador, no devuelve nada.
  */
-export async function getReturnedObjects(): Promise<ReturnedObject[]> {
-  const { data, error } = await supabase
+export interface ReturnedObjectsFilters {
+  object?: string
+  location?: string
+  returnedTo?: string
+  returnedDate?: string
+}
+
+export interface ReturnedObjectsPage {
+  items: ReturnedObject[]
+  total: number
+}
+
+const RETURNED_PAGE_SIZE = 12
+
+/**
+ * Objetos entregados con filtrado y paginación realizados
+ * directamente por Supabase.
+ */
+export async function getReturnedObjects(
+  page = 1,
+  filters: ReturnedObjectsFilters = {},
+): Promise<ReturnedObjectsPage> {
+  const safePage = Math.max(1, page)
+  const from = (safePage - 1) * RETURNED_PAGE_SIZE
+  const to = from + RETURNED_PAGE_SIZE - 1
+
+  let query = supabase
     .from('objects_returned')
-    .select(`
-      object_id,
-      title,
-      description,
-      color,
-      brand,
-      model,
-      category_label,
-      campus,
-      building,
-      event_date,
-      concluded_at,
-      returned_to,
-      handover_note
-    `)
+    .select(
+      `
+        object_id,
+        title,
+        description,
+        color,
+        brand,
+        model,
+        category_label,
+        campus,
+        building,
+        event_date,
+        concluded_at,
+        returned_to,
+        handover_note
+      `,
+      { count: 'exact' },
+    )
+
+  const object = filters.object?.trim()
+  const location = filters.location?.trim()
+  const returnedTo = filters.returnedTo?.trim()
+  const returnedDate = filters.returnedDate?.trim()
+
+  if (object) {
+    query = query.ilike('title', `%${object}%`)
+  }
+
+  if (location) {
+    // Busca tanto en edificio como en campus.
+    query = query.or(
+      `building.ilike.%${location}%,campus.ilike.%${location}%`,
+    )
+  }
+
+  if (returnedTo) {
+    query = query.ilike('returned_to', `%${returnedTo}%`)
+  }
+
+  if (returnedDate) {
+    // El input entrega YYYY-MM-DD.
+    // Filtramos todo ese día sin depender de la hora guardada.
+    const start = `${returnedDate}T00:00:00`
+    const nextDay = new Date(`${returnedDate}T00:00:00`)
+    nextDay.setDate(nextDay.getDate() + 1)
+
+    query = query
+      .gte('concluded_at', start)
+      .lt('concluded_at', nextDay.toISOString())
+  }
+
+  const { data, error, count } = await query
     .order('concluded_at', { ascending: false })
+    .range(from, to)
 
   if (error) {
     console.error('[ITEMS] Error cargando objetos entregados:', error)
     throw new Error('No se pudieron cargar los objetos entregados.')
   }
 
-  return (data ?? [])
+  const items: ReturnedObject[] = (data ?? [])
     .filter(
       (item) =>
         item.object_id !== null &&
@@ -443,6 +506,11 @@ export async function getReturnedObjects(): Promise<ReturnedObject[]> {
       returnedTo: item.returned_to as string,
       handoverNote: item.handover_note as string,
     }))
+
+  return {
+    items,
+    total: count ?? 0,
+  }
 }
 
 /**
