@@ -86,12 +86,7 @@ export class SupabaseAuthProvider implements AuthProvider {
      *
      * unisonencuentra://auth/callback
      */
-    const redirectTo = Linking.createURL(
-      'auth/callback',
-      {
-        scheme: 'unisonencuentra',
-      },
-    )
+    const redirectTo = Linking.createURL('auth/callback')
 
     console.log(
       '[AUTH] Redirect móvil:',
@@ -188,6 +183,15 @@ export class SupabaseAuthProvider implements AuthProvider {
       '[AUTH] Callback recibido:',
       result.url,
     )
+
+    const callbackUrl = new URL(result.url)
+
+console.log(
+  '[AUTH] Destino del callback:',
+  callbackUrl.protocol,
+  callbackUrl.host,
+  callbackUrl.pathname,
+)
 
     /*
      * Extraemos el code PKCE de:

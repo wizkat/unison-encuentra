@@ -34,9 +34,6 @@ export function SelectField({ label, value, options, onChange }: SelectFieldProp
   const selected = options.find((o) => o.value === value)
 
   const handleOpen = () => {
-    // Se ancla justo debajo del campo (coordenadas de ventana) en vez
-    // de usar una hoja fija al fondo de la pantalla, que en web quedaba
-    // lejos del campo que se tocó.
     triggerRef.current?.measureInWindow((x, y, width, height) => {
       setAnchor({ x, y: y + height + 4, width })
       setOpen(true)
@@ -44,7 +41,7 @@ export function SelectField({ label, value, options, onChange }: SelectFieldProp
   }
 
   return (
-    <View className="flex-1">
+    <View className="w-full">
       {label ? (
         <Text className="mb-1.5 text-xs font-semibold text-admin-muted">{label}</Text>
       ) : null}

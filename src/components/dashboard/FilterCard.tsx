@@ -120,10 +120,10 @@ export function FilterCard({
         ) : null}
       </View>
 
-      {/* Filtros */}
-      <View className="flex-row flex-wrap gap-4">
+      {/* Disposición en columna para móvil y fila envolvente para pantalla ancha */}
+      <View className="flex-col gap-4 md:flex-row md:flex-wrap">
         {/* Nombre */}
-        <View className="min-w-[160px] flex-1">
+        <View className="w-full md:min-w-[160px] md:flex-1">
           <Text className="mb-1.5 text-xs font-semibold text-admin-muted">
             Nombre del objeto
           </Text>
@@ -138,7 +138,7 @@ export function FilterCard({
         </View>
 
         {/* Categoría */}
-        <View className="min-w-[160px] flex-1">
+        <View className="w-full md:min-w-[160px] md:flex-1">
           <SelectField
             label="Categoría"
             value={categoryValue}
@@ -148,7 +148,7 @@ export function FilterCard({
         </View>
 
         {/* Ubicación */}
-        <View className="min-w-[160px] flex-1">
+        <View className="w-full md:min-w-[160px] md:flex-1">
           <SelectField
             label="Ubicación"
             value={locationValue}
@@ -158,18 +158,13 @@ export function FilterCard({
         </View>
 
         {/* Fecha */}
-        <View className="min-w-[160px] flex-1">
+        <View className="w-full md:min-w-[160px] md:flex-1">
           <Text className="mb-1.5 text-xs font-semibold text-admin-muted">
             Fecha exacta
           </Text>
 
           {Platform.OS === 'web' ? (
             <View>
-              {/*
-                En Web usamos un input HTML real.
-                React Native Web permite renderizar elementos HTML
-                directamente en este caso.
-              */}
               <input
                 type="date"
                 value={date}

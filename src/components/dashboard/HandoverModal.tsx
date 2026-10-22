@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react-native'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Modal,
@@ -44,6 +44,13 @@ export function HandoverModal({
   const [confirmation, setConfirmation] = useState<
     'failed' | 'passed' | null
   >(null)
+
+  // Guarda el último estado de confirmación para evitar parpadeos visuales durante la animación de cierre
+  const lastConfirmationRef = useRef<'failed' | 'passed'>('passed')
+  if (confirmation) {
+    lastConfirmationRef.current = confirmation
+  }
+  const activeConfirmation = confirmation ?? lastConfirmationRef.current
 
   const [resultMessage, setResultMessage] = useState<
     'failed' | 'passed' | null
@@ -116,6 +123,7 @@ export function HandoverModal({
 
   const handleFailedVerification = async () => {
     if (!objectId || !validateFields()) {
+      setConfirmation(null)
       return
     }
 
@@ -129,10 +137,12 @@ export function HandoverModal({
         'failed',
       )
 
+      setConfirmation(null)
       setClaimant('')
       setClaimantAnswer('')
       setResultMessage('failed')
     } catch (error) {
+      setConfirmation(null)
       notify(
         'No se pudo registrar la verificación',
         error instanceof Error
@@ -146,6 +156,7 @@ export function HandoverModal({
 
   const handlePassedVerification = async () => {
     if (!objectId || !validateFields()) {
+      setConfirmation(null)
       return
     }
 
@@ -165,8 +176,10 @@ export function HandoverModal({
         claimantAnswer,
       )
 
+      setConfirmation(null)
       setResultMessage('passed')
     } catch (error) {
+      setConfirmation(null)
       notify(
         'No se pudo completar la entrega',
         error instanceof Error
@@ -195,16 +208,13 @@ export function HandoverModal({
   }
 
   const handleConfirmation = () => {
-    const selectedConfirmation = confirmation
-
-    setConfirmation(null)
-
-    if (selectedConfirmation === 'failed') {
-      void handleFailedVerification()
+    if (submitting) {
       return
     }
 
-    if (selectedConfirmation === 'passed') {
+    if (confirmation === 'failed') {
+      void handleFailedVerification()
+    } else if (confirmation === 'passed') {
       void handlePassedVerification()
     }
   }
@@ -378,29 +388,14 @@ export function HandoverModal({
                     : 'flex-row items-center gap-2 rounded-lg bg-admin-primary px-4 py-3'
                 }
               >
-                {submitting ? (
-                  <>
-                    <ActivityIndicator
-                      color="#ffffff"
-                      size="small"
-                    />
+                <CheckCircle2
+                  size={17}
+                  color="#ffffff"
+                />
 
-                    <Text className="font-semibold text-white">
-                      Guardando...
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2
-                      size={17}
-                      color="#ffffff"
-                    />
-
-                    <Text className="font-semibold text-white">
-                      Sí coincide
-                    </Text>
-                  </>
-                )}
+                <Text className="font-semibold text-white">
+                  Sí coincide
+                </Text>
               </Pressable>
             </View>
           </View>
@@ -412,7 +407,11 @@ export function HandoverModal({
         visible={confirmation !== null}
         transparent
         animationType="fade"
-        onRequestClose={() => setConfirmation(null)}
+        onRequestClose={() => {
+          if (!submitting) {
+            setConfirmation(null)
+          }
+        }}
       >
         <View className="flex-1 items-center justify-center bg-black/50 px-6">
           <View
@@ -427,12 +426,12 @@ export function HandoverModal({
           >
             <View
               className={
-                confirmation === 'passed'
+                activeConfirmation === 'passed'
                   ? 'h-12 w-12 items-center justify-center rounded-xl bg-green-50'
                   : 'h-12 w-12 items-center justify-center rounded-xl bg-red-50'
               }
             >
-              {confirmation === 'passed' ? (
+              {activeConfirmation === 'passed' ? (
                 <CheckCircle2
                   size={23}
                   color="#2E7D32"
@@ -446,18 +445,18 @@ export function HandoverModal({
             </View>
 
             <Text className="mt-4 text-lg font-bold text-admin-text">
-              {confirmation === 'passed'
+              {activeConfirmation === 'passed'
                 ? 'Confirmar propiedad y entrega'
                 : 'Registrar como no coincidente'}
             </Text>
 
             <Text className="mt-2 text-sm leading-5 text-admin-muted">
-              {confirmation === 'passed'
+              {activeConfirmation === 'passed'
                 ? 'La verificación se registrará como aprobada y el objeto será marcado como entregado.'
                 : 'Se registrará un intento fallido de verificación. El objeto continuará disponible para futuras reclamaciones.'}
             </Text>
 
-            {confirmation === 'passed' && (
+            {activeConfirmation === 'passed' && (
               <View className="mt-4 rounded-lg bg-amber-50 p-3">
                 <View className="flex-row items-start gap-2">
                   <AlertTriangle
@@ -487,16 +486,23 @@ export function HandoverModal({
                 onPress={handleConfirmation}
                 disabled={submitting}
                 className={
-                  confirmation === 'passed'
+                  activeConfirmation === 'passed'
                     ? 'rounded-lg bg-admin-primary px-5 py-3'
                     : 'rounded-lg bg-red-600 px-5 py-3'
                 }
               >
-                <Text className="font-semibold text-white">
-                  {confirmation === 'passed'
-                    ? 'Confirmar entrega'
-                    : 'Registrar intento'}
-                </Text>
+                {submitting ? (
+                  <ActivityIndicator
+                    color="#ffffff"
+                    size="small"
+                  />
+                ) : (
+                  <Text className="font-semibold text-white">
+                    {activeConfirmation === 'passed'
+                      ? 'Confirmar entrega'
+                      : 'Registrar intento'}
+                  </Text>
+                )}
               </Pressable>
             </View>
           </View>

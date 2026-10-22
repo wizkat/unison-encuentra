@@ -65,39 +65,30 @@ function RootNavigator() {
           onPress={signOut}
           className="rounded-lg border border-neutral-300 px-4 py-2"
         >
-          <Text>
-            Volver a intentar
-          </Text>
+          <Text>Volver a intentar</Text>
         </Pressable>
       </View>
     )
   }
 
-  /*
-   * Rutas que pueden abrirse SIN que todavía exista
-   * una sesión.
-   *
-   * auth/callback tiene que ser pública porque
-   * Microsoft/Supabase regresan aquí ANTES de que
-   * terminemos de crear la sesión.
-   */
+  // Si no hay sesión, solamente permitimos
+  // acceder al login y al callback.
   const isPublicRoute =
     pathname === '/sign-in' ||
     pathname === '/auth/callback'
 
   if (!session && !isPublicRoute) {
-    return (
-      <Redirect href="/sign-in" />
-    )
+    return <Redirect href="/sign-in" />
   }
 
-  /*
-   * Si ya inició sesión y vuelve al login,
-   * lo mandamos a la aplicación.
-   */
+  // Si Microsoft terminó y Supabase creó la sesión,
+  // salir del callback y entrar a la aplicación.
   if (
     session &&
-    pathname === '/sign-in'
+    (
+      pathname === '/sign-in' ||
+      pathname === '/auth/callback'
+    )
   ) {
     return <Redirect href="/" />
   }
@@ -106,23 +97,17 @@ function RootNavigator() {
     <Stack>
       <Stack.Screen
         name="index"
-        options={{
-          headerShown: false,
-        }}
+        options={{ headerShown: false }}
       />
 
       <Stack.Screen
         name="sign-in"
-        options={{
-          headerShown: false,
-        }}
+        options={{ headerShown: false }}
       />
 
       <Stack.Screen
         name="auth/callback"
-        options={{
-          headerShown: false,
-        }}
+        options={{ headerShown: false }}
       />
 
       <Stack.Screen
@@ -141,4 +126,4 @@ function RootNavigator() {
       />
     </Stack>
   )
-}
+} 

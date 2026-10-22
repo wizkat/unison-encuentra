@@ -25,15 +25,18 @@ import {
   Pencil,
   SearchX,
   Tag,
+  X,
   type LucideIcon,
 } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
@@ -95,6 +98,7 @@ export default function ItemDetail() {
 
   const router = useRouter()
   const { session } = useSession()
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions()
 
   const [item, setItem] =
     useState<DashboardObject | null>(null)
@@ -114,6 +118,8 @@ export default function ItemDetail() {
 
   const [photos, setPhotos] =
     useState<ObjectPhoto[]>([])
+
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false)
 
   const [editMode, setEditMode] =
     useState(false)
@@ -451,20 +457,6 @@ export default function ItemDetail() {
       >
         <View className="bg-admin-primary px-5 py-8">
           <SafeAreaView edges={['top']}>
-            <Pressable
-              onPress={() => router.back()}
-              className="mb-6 flex-row items-center gap-1.5 self-start rounded-lg bg-white/10 px-4 py-2"
-            >
-              <ArrowLeft
-                size={16}
-                color="#ffffff"
-              />
-
-              <Text className="font-semibold text-white">
-                Regresar
-              </Text>
-            </Pressable>
-
             <Text className="text-sm font-semibold uppercase text-white/70">
               Objeto encontrado
             </Text>
@@ -480,17 +472,27 @@ export default function ItemDetail() {
         </View>
 
         {photos[0] ? (
-          <Image
-            source={{
-              uri: photos[0].url,
-            }}
-            style={{
-              width: '100%',
-              aspectRatio: 4 / 3,
-            }}
-            contentFit="cover"
-            transition={200}
-          />
+          <View className="px-4 pt-4">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Ampliar fotografía del objeto"
+              onPress={() => setPhotoViewerOpen(true)}
+              className="overflow-hidden rounded-2xl border border-admin-border bg-slate-100"
+              style={{ width: '100%', height: 280, maxHeight: windowHeight * 0.42 }}
+            >
+              <Image
+                source={{ uri: photos[0].url }}
+                style={{ width: '100%', height: '100%' }}
+                contentFit="contain"
+                transition={200}
+              />
+              <View className="absolute bottom-0 left-0 right-0 flex-row items-center justify-center bg-black/55 px-3 py-2">
+                <Text className="text-xs font-semibold text-white">
+                  Toca la imagen para verla completa
+                </Text>
+              </View>
+            </Pressable>
+          </View>
         ) : null}
 
         <SafeAreaView
@@ -675,6 +677,44 @@ export default function ItemDetail() {
           void handleHandoverSuccess()
         }
       />
+
+      {photos[0] ? (
+        <Modal
+          visible={photoViewerOpen}
+          transparent
+          animationType="fade"
+          statusBarTranslucent
+          onRequestClose={() => setPhotoViewerOpen(false)}
+        >
+          <View
+            className="flex-1 items-center justify-center bg-black"
+            style={{ width: windowWidth, height: windowHeight }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cerrar fotografía"
+              onPress={() => setPhotoViewerOpen(false)}
+              className="absolute right-5 top-12 z-10 h-11 w-11 items-center justify-center rounded-full bg-white/15"
+            >
+              <X size={24} color="#FFFFFF" />
+            </Pressable>
+
+            <Image
+              source={{ uri: photos[0].url }}
+              style={{
+                width: windowWidth,
+                height: windowHeight * 0.86,
+              }}
+              contentFit="contain"
+              transition={200}
+            />
+
+            <Text className="absolute bottom-8 px-6 text-center text-sm text-white/80">
+              {item.title}
+            </Text>
+          </View>
+        </Modal>
+      ) : null}
     </>
   )
 }

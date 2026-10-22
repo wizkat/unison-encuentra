@@ -5,7 +5,6 @@ import {
   LogOut,
   PackageCheck,
   PackageSearch,
-  Settings,
   Users as UsersIcon,
   X,
   type LucideIcon,
@@ -24,7 +23,6 @@ const NAV_ITEMS: {
   { key: 'register', icon: PackageSearch, label: 'Registrar objeto', requiresManage: true },
   { key: 'returned', icon: PackageCheck, label: 'Entregados', requiresManage: false },
   { key: 'users', icon: UsersIcon, label: 'Usuarios', requiresManage: true, requiresAdmin: true },
-  { key: 'settings', icon: Settings, label: 'Configuración', requiresManage: true },
 ]
 
 interface SidebarProps {
