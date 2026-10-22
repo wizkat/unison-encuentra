@@ -51,3 +51,5 @@ example
 # supabase
 supabase/.temp/
 supabase/.branches/
+# cobertura de pruebas
+coverage/
