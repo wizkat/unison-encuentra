@@ -6,7 +6,8 @@ import {
   type LocationOption,
 } from '@/adapters/supabase/item-repository'
 import {
-  uploadObjectPhoto,
+  MAX_PHOTOS_PER_OBJECT,
+  uploadObjectPhotos,
   type PreparedPhoto,
 } from '@/adapters/supabase/photo-repository'
 import { notify } from '@/lib/alert'
@@ -54,6 +55,13 @@ async function prepareImage(uri: string): Promise<PreparedPhoto> {
   }
 }
 
+interface PendingPhoto extends PreparedPhoto {
+  key: string
+  previewUri: string
+}
+
+let photoKeySeq = 0
+
 export function RegisterObjectForm() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -83,11 +91,10 @@ export function RegisterObjectForm() {
   const [confirmationModalVisible, setConfirmationModalVisible] =
   useState(false)
 
-  const [photoPreviewUri, setPhotoPreviewUri] = useState('')
-  const [preparedPhoto, setPreparedPhoto] = useState<PreparedPhoto | null>(
-    null,
-  )
+  const [photos, setPhotos] = useState<PendingPhoto[]>([])
   const [preparingPhoto, setPreparingPhoto] = useState(false)
+
+  const remainingPhotos = MAX_PHOTOS_PER_OBJECT - photos.length
 
   useEffect(() => {
     async function loadCatalogs() {
@@ -126,25 +133,61 @@ export function RegisterObjectForm() {
     setEventDate('')
     setCategoryId('')
     setLocationId('')
-    setPhotoPreviewUri('')
-    setPreparedPhoto(null)
+    setPhotos([])
   }
 
-  const handlePickedAsset = async (
-    asset: ImagePicker.ImagePickerAsset,
+  const handlePickedAssets = async (
+    assets: ImagePicker.ImagePickerAsset[],
   ) => {
-    try {
-      setPreparingPhoto(true)
-      const photo = await prepareImage(asset.uri)
-      setPreparedPhoto(photo)
-      setPhotoPreviewUri(`data:image/jpeg;base64,${photo.base64}`)
-    } catch (error) {
+    // selectionLimit no se respeta en web, así que recortamos aquí.
+    const accepted = assets.slice(0, remainingPhotos)
+
+    if (accepted.length < assets.length) {
       notify(
-        'No se pudo procesar la foto',
-        error instanceof Error ? error.message : 'Inténtalo de nuevo.',
+        'Límite de fotos',
+        `Solo se pueden agregar hasta ${MAX_PHOTOS_PER_OBJECT} fotos por objeto.`,
       )
+    }
+
+    if (accepted.length === 0) {
+      return
+    }
+
+    setPreparingPhoto(true)
+    let failed = 0
+
+    try {
+      // Secuencial: procesar varias imágenes grandes a la vez puede
+      // agotar la memoria en dispositivos modestos.
+      for (const asset of accepted) {
+        try {
+          const photo = await prepareImage(asset.uri)
+          const pending: PendingPhoto = {
+            ...photo,
+            key: `photo-${++photoKeySeq}`,
+            previewUri: `data:image/jpeg;base64,${photo.base64}`,
+          }
+          setPhotos((current) =>
+            current.length >= MAX_PHOTOS_PER_OBJECT
+              ? current
+              : [...current, pending],
+          )
+        } catch (error) {
+          console.error('[LOST OBJECT FORM] Error procesando foto:', error)
+          failed++
+        }
+      }
     } finally {
       setPreparingPhoto(false)
+    }
+
+    if (failed > 0) {
+      notify(
+        'No se pudo procesar la foto',
+        failed === 1
+          ? 'Una de las fotos no se pudo procesar. Inténtalo de nuevo.'
+          : `${failed} fotos no se pudieron procesar. Inténtalo de nuevo.`,
+      )
     }
   }
 
@@ -164,8 +207,8 @@ export function RegisterObjectForm() {
       quality: 1,
     })
 
-    if (!result.canceled && result.assets[0]) {
-      await handlePickedAsset(result.assets[0])
+    if (!result.canceled && result.assets.length > 0) {
+      await handlePickedAssets(result.assets.slice(0, 1))
     }
   }
 
@@ -184,16 +227,18 @@ export function RegisterObjectForm() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 1,
+      allowsMultipleSelection: remainingPhotos > 1,
+      selectionLimit: remainingPhotos,
+      orderedSelection: true,
     })
 
-    if (!result.canceled && result.assets[0]) {
-      await handlePickedAsset(result.assets[0])
+    if (!result.canceled && result.assets.length > 0) {
+      await handlePickedAssets(result.assets)
     }
   }
 
-  const removePhoto = () => {
-    setPhotoPreviewUri('')
-    setPreparedPhoto(null)
+  const removePhoto = (key: string) => {
+    setPhotos((current) => current.filter((photo) => photo.key !== key))
   }
 
 
@@ -337,15 +382,17 @@ const confirmSubmit = async () => {
 
     let message = `El reporte "${result.title}" fue registrado correctamente.`
 
-    // El objeto ya existe; si la foto falla no deshacemos el
+    // El objeto ya existe; si alguna foto falla no deshacemos el
     // registro, solo avisamos para que se agregue después.
-    if (preparedPhoto) {
-      try {
-        await uploadObjectPhoto(result.objectId, preparedPhoto)
-      } catch (photoError) {
-        console.error('[LOST OBJECT FORM] Error subiendo foto:', photoError)
-        message +=
-          ' La foto no se pudo subir; puedes intentarlo de nuevo más tarde.'
+    if (photos.length > 0) {
+      const { failed } = await uploadObjectPhotos(result.objectId, photos)
+
+      if (failed === photos.length) {
+        message += photos.length === 1
+          ? ' La foto no se pudo subir; puedes intentarlo de nuevo más tarde.'
+          : ' Las fotos no se pudieron subir; puedes intentarlo de nuevo más tarde.'
+      } else if (failed > 0) {
+        message += ` ${failed} de ${photos.length} fotos no se pudieron subir; puedes intentarlo de nuevo más tarde.`
       }
     }
 
@@ -651,37 +698,87 @@ const confirmSubmit = async () => {
 />
       </View>
 
-      {/* Foto */}
+      {/* Fotos */}
       <View>
-        <Text className="mb-2 font-medium text-admin-text">
-          Foto del objeto (opcional)
+        <View className="mb-1 flex-row items-center justify-between gap-3">
+          <Text className="font-medium text-admin-text">
+            Fotos del objeto (opcional)
+          </Text>
+
+          <View
+            accessibilityLabel={`${photos.length} de ${MAX_PHOTOS_PER_OBJECT} fotos`}
+            className={
+              remainingPhotos <= 0
+                ? 'rounded-full bg-amber-100 px-3 py-1'
+                : 'rounded-full bg-admin-bg px-3 py-1'
+            }
+          >
+            <Text
+              testID="photo-counter"
+              className={
+                remainingPhotos <= 0
+                  ? 'text-xs font-semibold text-amber-800'
+                  : 'text-xs font-semibold text-admin-muted'
+              }
+            >
+              {photos.length}/{MAX_PHOTOS_PER_OBJECT}
+            </Text>
+          </View>
+        </View>
+
+        <Text className="mb-3 text-sm text-admin-muted">
+          Máximo {MAX_PHOTOS_PER_OBJECT} fotos por objeto. La primera se usa
+          como portada.
         </Text>
 
-        {photoPreviewUri ? (
-          <View className="flex-row items-start gap-3">
-            <Image
-              source={{ uri: photoPreviewUri }}
-              style={{ width: 96, height: 96, borderRadius: 12 }}
-              contentFit="cover"
-            />
+        {photos.length > 0 ? (
+          <View className="mb-3 flex-row flex-wrap gap-3">
+            {photos.map((photo, index) => (
+              <View key={photo.key}>
+                <Image
+                  source={{ uri: photo.previewUri }}
+                  style={{ width: 96, height: 96, borderRadius: 12 }}
+                  contentFit="cover"
+                />
 
-            <Pressable
-              onPress={removePhoto}
-              className="flex-row items-center gap-1.5 rounded-lg border border-admin-border bg-white px-3 py-2"
-            >
-              <X size={14} color="#7F8C8D" />
-              <Text className="text-sm text-admin-text">Quitar</Text>
-            </Pressable>
+                {index === 0 ? (
+                  <View className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5">
+                    <Text className="text-[10px] font-semibold text-white">
+                      Portada
+                    </Text>
+                  </View>
+                ) : null}
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Quitar foto ${index + 1}`}
+                  onPress={() => removePhoto(photo.key)}
+                  hitSlop={8}
+                  className="absolute -right-2 -top-2 h-7 w-7 items-center justify-center rounded-full border border-admin-border bg-white"
+                >
+                  <X size={14} color="#7F8C8D" />
+                </Pressable>
+              </View>
+            ))}
           </View>
-        ) : preparingPhoto ? (
+        ) : null}
+
+        {preparingPhoto ? (
           <View className="flex-row items-center gap-2 py-2">
             <ActivityIndicator color="#003366" size="small" />
             <Text className="text-sm text-admin-muted">
-              Procesando foto...
+              Procesando fotos...
+            </Text>
+          </View>
+        ) : remainingPhotos <= 0 ? (
+          <View className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+            <Text className="text-sm text-amber-800">
+              Llegaste al máximo de {MAX_PHOTOS_PER_OBJECT} fotos. Quita una
+              para agregar otra.
             </Text>
           </View>
         ) : (
-          <View className="flex-row flex-wrap gap-3">
+          <View className="flex-row flex-wrap items-center gap-3">
             <Pressable
               onPress={() => void handleTakePhoto()}
               className="flex-row items-center gap-2 rounded-lg border border-admin-border bg-white px-4 py-3"
@@ -697,6 +794,14 @@ const confirmSubmit = async () => {
               <Images size={16} color="#003366" />
               <Text className="text-admin-text">Elegir de galería</Text>
             </Pressable>
+
+            {photos.length > 0 ? (
+              <Text className="text-sm text-admin-muted">
+                {remainingPhotos === 1
+                  ? 'Puedes agregar 1 foto más'
+                  : `Puedes agregar ${remainingPhotos} fotos más`}
+              </Text>
+            ) : null}
           </View>
         )}
       </View>
@@ -817,6 +922,15 @@ const confirmSubmit = async () => {
         <ConfirmationRow
           label="Fecha"
           value={eventDate}
+        />
+
+        <ConfirmationRow
+          label="Fotos"
+          value={
+            photos.length === 0
+              ? 'Sin fotos'
+              : `${photos.length} de ${MAX_PHOTOS_PER_OBJECT}`
+          }
           last
         />
       </View>

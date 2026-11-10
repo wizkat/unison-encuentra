@@ -21,7 +21,7 @@ export function createQueryBuilder(response: QueryResponse = {}) {
   }
 
   const builder: Record<string, unknown> = {}
-  for (const method of ['select', 'insert', 'update', 'delete', 'eq', 'order', 'single', 'maybeSingle', 'range', 'gte', 'lt', 'lte', 'ilike', 'or']) {
+  for (const method of ['select', 'insert', 'update', 'delete', 'eq', 'order', 'single', 'maybeSingle', 'range', 'gte', 'lt', 'lte', 'ilike', 'or', 'is']) {
     builder[method] = jest.fn((...args: unknown[]) => {
       calls.push({ method, args })
       return builder

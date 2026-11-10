@@ -10,6 +10,9 @@ type ObjectPhotoInsert =
 const BUCKET = 'object-photos'
 const SIGNED_URL_TTL_SECONDS = 60 * 60
 
+/** Debe coincidir con enforce_photo_limit() en 000012_object_photos.sql. */
+export const MAX_PHOTOS_PER_OBJECT = 5
+
 export interface PreparedPhoto {
   base64: string
   width: number
@@ -32,6 +35,7 @@ export interface ObjectPhoto {
 export async function uploadObjectPhoto(
   objectId: string,
   photo: PreparedPhoto,
+  sortOrder = 0,
 ): Promise<void> {
   const {
     data: { user },
@@ -67,6 +71,7 @@ export async function uploadObjectPhoto(
     storage_path: storagePath,
     width: photo.width,
     height: photo.height,
+    sort_order: sortOrder,
     uploaded_by: user.id,
   }
 
@@ -81,6 +86,31 @@ export async function uploadObjectPhoto(
     // no rompe nada — se puede limpiar o reintentar después.
     throw new Error(`No se pudo registrar la foto: ${insertError.message}`)
   }
+}
+
+/**
+ * Sube varias fotos en orden, una por una (para respetar el límite
+ * del trigger y conservar sort_order). Devuelve cuántas fallaron;
+ * una falla no detiene las demás.
+ */
+export async function uploadObjectPhotos(
+  objectId: string,
+  photos: PreparedPhoto[],
+): Promise<{ uploaded: number; failed: number }> {
+  let uploaded = 0
+  let failed = 0
+
+  for (const [index, photo] of photos.entries()) {
+    try {
+      await uploadObjectPhoto(objectId, photo, index)
+      uploaded++
+    } catch (error) {
+      console.error(`[PHOTOS] Falló la foto ${index + 1}:`, error)
+      failed++
+    }
+  }
+
+  return { uploaded, failed }
 }
 
 /**

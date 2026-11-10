@@ -19,6 +19,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   Building2,
+  ChevronLeft,
+  ChevronRight,
   MapPin,
   Package,
   Palette,
@@ -121,6 +123,16 @@ export default function ItemDetail() {
 
   const [photoViewerOpen, setPhotoViewerOpen] = useState(false)
 
+  const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0)
+
+  const selectedPhoto =
+    photos[Math.min(selectedPhotoIndex, photos.length - 1)] ?? null
+
+  const showPhoto = (index: number) => {
+    if (photos.length === 0) return
+    setSelectedPhotoIndex((index + photos.length) % photos.length)
+  }
+
   const [editMode, setEditMode] =
     useState(false)
 
@@ -196,6 +208,7 @@ export default function ItemDetail() {
 
         if (mounted) {
           setPhotos(result)
+          setSelectedPhotoIndex(0)
         }
       } catch (error) {
         console.error(
@@ -471,7 +484,7 @@ export default function ItemDetail() {
           </SafeAreaView>
         </View>
 
-        {photos[0] ? (
+        {selectedPhoto ? (
           <View className="px-4 pt-4">
             <Pressable
               accessibilityRole="button"
@@ -481,17 +494,48 @@ export default function ItemDetail() {
               style={{ width: '100%', height: 280, maxHeight: windowHeight * 0.42 }}
             >
               <Image
-                source={{ uri: photos[0].url }}
+                source={{ uri: selectedPhoto.url }}
                 style={{ width: '100%', height: '100%' }}
                 contentFit="contain"
                 transition={200}
               />
               <View className="absolute bottom-0 left-0 right-0 flex-row items-center justify-center bg-black/55 px-3 py-2">
                 <Text className="text-xs font-semibold text-white">
-                  Toca la imagen para verla completa
+                  {photos.length > 1
+                    ? `Foto ${selectedPhotoIndex + 1} de ${photos.length} · Toca para verla completa`
+                    : 'Toca la imagen para verla completa'}
                 </Text>
               </View>
             </Pressable>
+
+            {photos.length > 1 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8, paddingTop: 10 }}
+              >
+                {photos.map((photo, index) => (
+                  <Pressable
+                    key={photo.photoId}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Ver foto ${index + 1} de ${photos.length}`}
+                    accessibilityState={{ selected: index === selectedPhotoIndex }}
+                    onPress={() => setSelectedPhotoIndex(index)}
+                    className={
+                      index === selectedPhotoIndex
+                        ? 'overflow-hidden rounded-lg border-2 border-admin-primary'
+                        : 'overflow-hidden rounded-lg border-2 border-transparent opacity-70'
+                    }
+                  >
+                    <Image
+                      source={{ uri: photo.url }}
+                      style={{ width: 64, height: 64 }}
+                      contentFit="cover"
+                    />
+                  </Pressable>
+                ))}
+              </ScrollView>
+            ) : null}
           </View>
         ) : null}
 
@@ -678,7 +722,7 @@ export default function ItemDetail() {
         }
       />
 
-      {photos[0] ? (
+      {selectedPhoto ? (
         <Modal
           visible={photoViewerOpen}
           transparent
@@ -700,7 +744,7 @@ export default function ItemDetail() {
             </Pressable>
 
             <Image
-              source={{ uri: photos[0].url }}
+              source={{ uri: selectedPhoto.url }}
               style={{
                 width: windowWidth,
                 height: windowHeight * 0.86,
@@ -709,8 +753,34 @@ export default function ItemDetail() {
               transition={200}
             />
 
+            {photos.length > 1 ? (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Foto anterior"
+                  onPress={() => showPhoto(selectedPhotoIndex - 1)}
+                  className="absolute left-3 h-12 w-12 items-center justify-center rounded-full bg-white/15"
+                  style={{ top: windowHeight / 2 - 24 }}
+                >
+                  <ChevronLeft size={28} color="#FFFFFF" />
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Foto siguiente"
+                  onPress={() => showPhoto(selectedPhotoIndex + 1)}
+                  className="absolute right-3 h-12 w-12 items-center justify-center rounded-full bg-white/15"
+                  style={{ top: windowHeight / 2 - 24 }}
+                >
+                  <ChevronRight size={28} color="#FFFFFF" />
+                </Pressable>
+              </>
+            ) : null}
+
             <Text className="absolute bottom-8 px-6 text-center text-sm text-white/80">
-              {item.title}
+              {photos.length > 1
+                ? `${item.title} · ${selectedPhotoIndex + 1}/${photos.length}`
+                : item.title}
             </Text>
           </View>
         </Modal>
