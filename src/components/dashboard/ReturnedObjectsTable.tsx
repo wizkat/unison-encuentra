@@ -32,6 +32,15 @@ const dateFormatter = new Intl.DateTimeFormat('es-MX', {
   year: 'numeric',
 })
 
+// Mantiene compatibilidad visual con objetos históricos que aún usan catálogo.
+function foundLocationLabel(item: ReturnedObject): string {
+  return item.foundLocation?.trim() || [item.building, item.campus].filter(Boolean).join(', ') || 'No especificada'
+}
+
+function currentLocationLabel(item: ReturnedObject): string {
+  return item.currentLocation?.trim() || 'No especificada'
+}
+
 const PAGE_SIZE = 12
 
 const COLUMN_FLEX = [2.2, 1.8, 1.8, 1]
@@ -222,7 +231,7 @@ export function ReturnedObjectsTable() {
           />
 
           <FilterField
-            label="Ubicación original"
+            label="Lugar donde se encontró"
             value={locationFilter}
             onChangeText={setLocationFilter}
             placeholder="Ej. Biblioteca..."
@@ -352,7 +361,11 @@ export function ReturnedObjectsTable() {
                 numberOfLines={1}
                 className="text-xs text-admin-muted"
               >
-                {item.building}, {item.campus}
+                Encontrado: {foundLocationLabel(item)}
+              </Text>
+
+              <Text numberOfLines={1} className="text-xs text-admin-muted">
+                Resguardo: {currentLocationLabel(item)}
               </Text>
 
               <View className="flex-row items-center gap-1">
@@ -378,7 +391,7 @@ export function ReturnedObjectsTable() {
             <HeaderCell flex={COLUMN_FLEX[0]} label="Objeto" />
             <HeaderCell
               flex={COLUMN_FLEX[1]}
-              label="Ubicación original"
+              label="Lugar donde se encontró"
             />
             <HeaderCell flex={COLUMN_FLEX[2]} label="Entregado a" />
             <HeaderCell
@@ -419,14 +432,14 @@ export function ReturnedObjectsTable() {
                     numberOfLines={1}
                     className="text-sm text-admin-text"
                   >
-                    {item.building}
+                    {foundLocationLabel(item)}
                   </Text>
 
                   <Text
                     numberOfLines={1}
                     className="mt-0.5 text-xs text-admin-muted"
                   >
-                    {item.campus}
+                    Resguardo: {currentLocationLabel(item)}
                   </Text>
                 </View>
               </Cell>
@@ -605,8 +618,13 @@ function DetailCard({
         />
 
         <DetailRow
-          label="Ubicación original"
-          value={`${item.building}, ${item.campus}`}
+          label="Lugar donde se encontró"
+          value={foundLocationLabel(item)}
+        />
+
+        <DetailRow
+          label="Ubicación de resguardo"
+          value={currentLocationLabel(item)}
         />
 
         <DetailRow

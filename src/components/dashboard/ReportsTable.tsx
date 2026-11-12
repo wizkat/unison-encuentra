@@ -167,13 +167,21 @@ export function ReportsTable({
             </Text>
 
             <View className="flex-row items-center justify-between border-t border-admin-border pt-3">
-              <View className="flex-1 flex-row items-center gap-1">
-                <MapPin size={12} color="#7F8C8D" />
-                <Text
-                  numberOfLines={1}
-                  className="flex-1 text-xs text-admin-muted"
-                >
-                  {item.building} · {dateFormatter.format(item.eventDate)}
+              <View className="min-w-0 flex-1 gap-1">
+                <View className="flex-row items-center gap-1">
+                  <MapPin size={12} color="#7F8C8D" />
+                  <Text numberOfLines={2} className="flex-1 text-xs text-admin-muted">
+                    Encontrado: {item.foundLocation || item.campus || 'Sin especificar'}
+                  </Text>
+                </View>
+                <View className="flex-row items-center gap-1">
+                  <MapPin size={12} color="#7F8C8D" />
+                  <Text numberOfLines={2} className="flex-1 text-xs text-admin-muted">
+                    Resguardo: {item.currentLocation || item.building || 'Sin especificar'}
+                  </Text>
+                </View>
+                <Text className="text-[11px] text-admin-muted">
+                  {dateFormatter.format(item.eventDate)}
                 </Text>
               </View>
 
@@ -238,15 +246,15 @@ export function ReportsTable({
 
           <Cell flex={COLUMN_FLEX[2]}>
             <View>
-              <Text numberOfLines={1} className="text-sm text-admin-text">
-                {item.building}
+              <Text numberOfLines={2} className="text-sm text-admin-text">
+                Encontrado: {item.foundLocation || item.campus || 'Sin especificar'}
               </Text>
 
               <Text
-                numberOfLines={1}
-                className="mt-0.5 text-xs text-admin-muted"
+                numberOfLines={2}
+                className="mt-1 text-xs text-admin-muted"
               >
-                {item.campus}
+                Resguardo: {item.currentLocation || item.building || 'Sin especificar'}
               </Text>
             </View>
           </Cell>

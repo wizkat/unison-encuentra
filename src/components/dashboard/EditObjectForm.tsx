@@ -1,10 +1,8 @@
 import {
   getCategories,
-  getLocations,
   updateObject,
   type CategoryOption,
   type FullObject,
-  type LocationOption,
 } from '@/adapters/supabase/item-repository'
 import { notify } from '@/lib/alert'
 import { CalendarDays } from 'lucide-react-native'
@@ -67,9 +65,9 @@ export function EditObjectForm({
   const [datePickerVisible, setDatePickerVisible] = useState(false)
 
   const [categories, setCategories] = useState<CategoryOption[]>([])
-  const [locations, setLocations] = useState<LocationOption[]>([])
   const [categoryId, setCategoryId] = useState(initial.categoryId)
-  const [locationId, setLocationId] = useState(initial.locationId)
+  const [foundLocation, setFoundLocation] = useState(initial.foundLocation ?? '')
+  const [currentLocation, setCurrentLocation] = useState(initial.currentLocation ?? '')
 
   const [loadingCatalogs, setLoadingCatalogs] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -79,13 +77,8 @@ export function EditObjectForm({
       try {
         setLoadingCatalogs(true)
 
-        const [categoryData, locationData] = await Promise.all([
-          getCategories(),
-          getLocations(),
-        ])
-
+        const categoryData = await getCategories()
         setCategories(categoryData)
-        setLocations(locationData)
       } catch (error) {
         notify(
           'Error',
@@ -130,14 +123,47 @@ export function EditObjectForm({
     }
 
     try {
+      const cleanTitle = title.trim()
+      const cleanDescription = description.trim()
+      const cleanFoundLocation = foundLocation.trim()
+      const cleanCurrentLocation = currentLocation.trim()
+
+      if (!cleanTitle) {
+        throw new Error('El nombre del objeto es obligatorio.')
+      }
+      if (!categoryId.trim()) {
+        throw new Error('Debes seleccionar una categoría.')
+      }
+      if (!cleanDescription) {
+        throw new Error('La descripción del objeto es obligatoria.')
+      }
+      if (cleanDescription.length < 10) {
+        throw new Error('La descripción debe contener al menos 10 caracteres.')
+      }
+      if (!eventDate.trim()) {
+        throw new Error('La fecha en que se encontró el objeto es obligatoria.')
+      }
+
+      const parsedDate = new Date(`${eventDate}T00:00:00`)
+      if (Number.isNaN(parsedDate.getTime())) {
+        throw new Error('La fecha no es válida. Utiliza el formato AAAA-MM-DD.')
+      }
+      if (!cleanFoundLocation) {
+        throw new Error('El lugar donde se encontró el objeto es obligatorio.')
+      }
+      if (!cleanCurrentLocation) {
+        throw new Error('La ubicación actual del objeto es obligatoria.')
+      }
+
       setSaving(true)
 
       await updateObject(objectId, {
-        title,
-        description,
+        title: cleanTitle,
+        description: cleanDescription,
         categoryId,
-        locationId,
-        eventDate: new Date(`${eventDate}T00:00:00`),
+        foundLocation: cleanFoundLocation,
+        currentLocation: cleanCurrentLocation,
+        eventDate: parsedDate,
         color,
         brand,
         model,
@@ -163,7 +189,7 @@ export function EditObjectForm({
         <ActivityIndicator color="#003366" />
 
         <Text className="mt-3 text-sm text-admin-muted">
-          Cargando catálogos...
+          Cargando categorías...
         </Text>
       </View>
     )
@@ -285,48 +311,30 @@ export function EditObjectForm({
         )}
       </View>
 
-      {/* Ubicación */}
+      {/* Lugar donde se encontró */}
       <View>
         <Text className="mb-2 font-medium text-admin-text">
-          Ubicación *
+          Lugar donde se encontró *
         </Text>
+        <TextInput
+          value={foundLocation}
+          onChangeText={setFoundLocation}
+          placeholder="Ej. Biblioteca Central, salón 204"
+          className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
+        />
+      </View>
 
-        <View className="gap-2">
-          {locations.map((location) => {
-            const selected = locationId === location.locationId
-
-            const locationName = [
-              location.campus,
-              location.building,
-              location.floor,
-              location.room,
-            ]
-              .filter(Boolean)
-              .join(' · ')
-
-            return (
-              <Pressable
-                key={location.locationId}
-                onPress={() => setLocationId(location.locationId)}
-                className={
-                  selected
-                    ? 'rounded-lg bg-admin-primary px-4 py-3'
-                    : 'rounded-lg border border-admin-border bg-white px-4 py-3'
-                }
-              >
-                <Text
-                  className={
-                    selected
-                      ? 'font-medium text-white'
-                      : 'text-admin-text'
-                  }
-                >
-                  {locationName}
-                </Text>
-              </Pressable>
-            )
-          })}
-        </View>
+      {/* Ubicación actual */}
+      <View>
+        <Text className="mb-2 font-medium text-admin-text">
+          Ubicación actual (resguardo) *
+        </Text>
+        <TextInput
+          value={currentLocation}
+          onChangeText={setCurrentLocation}
+          placeholder="Ej. Oficina de objetos perdidos, edificio 8"
+          className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
+        />
       </View>
 
       {/* Color, marca y modelo */}

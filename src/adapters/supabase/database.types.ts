@@ -308,7 +308,9 @@ export type Database = {
           description: string
           event_date: string
           handover_note: string | null
-          location_id: number
+          found_location: string
+          current_location: string
+          location_id: number | null
           model: string | null
           object_id: string
           observations: string | null
@@ -331,7 +333,9 @@ export type Database = {
           description: string
           event_date: string
           handover_note?: string | null
-          location_id: number
+          found_location: string
+          current_location: string
+          location_id: number | null
           model?: string | null
           object_id?: string
           observations?: string | null
@@ -354,7 +358,9 @@ export type Database = {
           description?: string
           event_date?: string
           handover_note?: string | null
-          location_id?: number
+          found_location?: string
+          current_location?: string
+          location_id?: number | null
           model?: string | null
           object_id?: string
           observations?: string | null
@@ -567,6 +573,8 @@ export type Database = {
           event_date: string | null
           is_mine: boolean | null
           is_sensitive: boolean | null
+          found_location: string | null
+          current_location: string | null
           location_id: number | null
           model: string | null
           object_id: string | null
@@ -602,6 +610,8 @@ export type Database = {
           description: string | null
           event_date: string | null
           handover_note: string | null
+          found_location: string | null
+          current_location: string | null
           location_id: number | null
           model: string | null
           object_id: string | null
@@ -639,6 +649,8 @@ export type Database = {
           dispute_deadline: string | null
           event_date: string | null
           is_sensitive: boolean | null
+          found_location: string | null
+          current_location: string | null
           location_id: number | null
           model: string | null
           object_id: string | null
@@ -694,6 +706,16 @@ export type Database = {
       is_admin: { Args: never; Returns: boolean }
       is_operator: { Args: never; Returns: boolean }
       is_system_task: { Args: never; Returns: boolean }
+      find_potential_matches: {
+        Args: { p_limit?: number; p_object_id: string }
+        Returns: {
+          object_id: string
+          title: string
+          building: string
+          event_date: string
+          score: number
+        }[]
+      }
       mark_object_returned: {
         Args: { p_note: string; p_object_id: string; p_recipient: string }
         Returns: {
@@ -707,7 +729,9 @@ export type Database = {
           description: string
           event_date: string
           handover_note: string | null
-          location_id: number
+          found_location: string
+          current_location: string
+          location_id: number | null
           model: string | null
           object_id: string
           observations: string | null

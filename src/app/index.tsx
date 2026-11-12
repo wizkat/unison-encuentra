@@ -1,10 +1,8 @@
 import {
   getCategories,
-  getLocations,
   getObjects,
   type CategoryOption,
   type DashboardObject,
-  type LocationOption,
 } from '@/adapters/supabase/item-repository'
 import { DeliveryDisputesTable } from '@/components/dashboard/DeliveryDisputesTable'
 import { FilterCard } from '@/components/dashboard/FilterCard'
@@ -162,10 +160,6 @@ export default function Dashboard() {
     CategoryOption[]
   >([])
 
-  const [locations, setLocations] = useState<
-    LocationOption[]
-  >([])
-
   const [loading, setLoading] = useState(true)
 
   const [sidebarOpen, setSidebarOpen] =
@@ -221,18 +215,16 @@ export default function Dashboard() {
 }, [canManage, isAdmin, activeNav])
 
   /**
-   * Trae objetos, categorías y ubicaciones desde Supabase.
+   * Trae objetos y categorías desde Supabase.
    */
   const fetchDashboardData = useCallback(async () => {
-    const [items, cats, locs] = await Promise.all([
+    const [items, cats] = await Promise.all([
       getObjects(),
       getCategories(),
-      getLocations(),
     ])
 
     setAllItems(items)
     setCategories(cats)
-    setLocations(locs)
   }, [])
 
   /**
@@ -301,27 +293,29 @@ export default function Dashboard() {
   )
 
   /**
-   * Opciones del filtro de ubicaciones.
+   * Opciones del filtro basadas en el lugar donde se encontró
+   * cada objeto. Se conserva un respaldo para registros antiguos.
    */
-  const locationOptions = useMemo(
-    () => [
-      {
-        label: 'Todas',
-        value: 'todas',
-      },
+  const locationOptions = useMemo(() => {
+    const uniqueLocations = Array.from(
+      new Set(
+        allItems
+          .map((item) =>
+            item.foundLocation?.trim() ||
+            [item.building, item.campus].filter(Boolean).join(', '),
+          )
+          .filter((value) => value.length > 0),
+      ),
+    ).sort((a, b) => a.localeCompare(b, 'es'))
 
-      ...locations.map((locationItem) => ({
-        label:
-          locationItem.room
-            ? `${locationItem.building} - ${locationItem.room}`
-            : locationItem.building ??
-              locationItem.campus,
-
-        value: locationItem.locationId,
+    return [
+      { label: 'Todas', value: 'todas' },
+      ...uniqueLocations.map((value) => ({
+        label: value,
+        value,
       })),
-    ],
-    [locations],
-  )
+    ]
+  }, [allItems])
 
   /**
    * Filtrado local de los registros que ya fueron
@@ -354,7 +348,8 @@ export default function Dashboard() {
 
       const matchesLocation =
         location === 'todas' ||
-        item.locationId === location
+        (item.foundLocation?.trim() ||
+          [item.building, item.campus].filter(Boolean).join(', ')) === location
 
       const matchesDate =
         !date ||

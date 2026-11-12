@@ -577,12 +577,12 @@ export default function ItemDetail() {
 
             <InfoPill
               icon={MapPin}
-              label={item.building}
+              label={`Encontrado: ${item.foundLocation || item.campus || 'Sin especificar'}`}
             />
 
             <InfoPill
               icon={Building2}
-              label={item.campus}
+              label={`Resguardo: ${item.currentLocation || item.building || 'Sin especificar'}`}
             />
 
             {item.color ? (
@@ -641,8 +641,13 @@ export default function ItemDetail() {
               />
 
               <DetailRow
-                label="Ubicación"
-                value={`${item.building}, ${item.campus}`}
+                label="Lugar donde se encontró"
+                value={item.foundLocation || item.campus || 'Sin especificar'}
+              />
+
+              <DetailRow
+                label="Ubicación actual de resguardo"
+                value={item.currentLocation || item.building || 'Sin especificar'}
               />
             </View>
           </View>
@@ -681,7 +686,7 @@ export default function ItemDetail() {
 
               <Text className="mt-1 text-sm leading-5 text-blue-800">
                 Acude a la oficina de objetos perdidos en{' '}
-                {item.building} para verificarlo en persona y
+                {item.currentLocation || item.building || 'la oficina de objetos perdidos'} para verificarlo en persona y
                 que te lo entreguen. No hay ningún trámite que
                 hacer aquí.
               </Text>

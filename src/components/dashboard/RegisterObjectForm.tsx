@@ -1,9 +1,7 @@
 import {
   createFoundObject,
   getCategories,
-  getLocations,
   type CategoryOption,
-  type LocationOption,
 } from '@/adapters/supabase/item-repository'
 import {
   MAX_PHOTOS_PER_OBJECT,
@@ -74,10 +72,10 @@ export function RegisterObjectForm() {
   useState(false)
 
   const [categories, setCategories] = useState<CategoryOption[]>([])
-  const [locations, setLocations] = useState<LocationOption[]>([])
 
   const [categoryId, setCategoryId] = useState('')
-  const [locationId, setLocationId] = useState('')
+  const [foundLocation, setFoundLocation] = useState('')
+  const [currentLocation, setCurrentLocation] = useState('')
 
   const [loadingCatalogs, setLoadingCatalogs] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -101,13 +99,8 @@ export function RegisterObjectForm() {
       try {
         setLoadingCatalogs(true)
 
-        const [categoryData, locationData] = await Promise.all([
-          getCategories(),
-          getLocations(),
-        ])
-
+        const categoryData = await getCategories()
         setCategories(categoryData)
-        setLocations(locationData)
       } catch (error) {
         const message =
           error instanceof Error
@@ -132,7 +125,8 @@ export function RegisterObjectForm() {
     setObservations('')
     setEventDate('')
     setCategoryId('')
-    setLocationId('')
+    setFoundLocation('')
+    setCurrentLocation('')
     setPhotos([])
   }
 
@@ -330,10 +324,12 @@ const handleDateChange = (
       )
     }
 
-    if (!locationId) {
-      throw new Error(
-        'Debes seleccionar una ubicación.',
-      )
+    if (!foundLocation.trim()) {
+      throw new Error('Debes indicar el lugar donde se encontró el objeto.')
+    }
+
+    if (!currentLocation.trim()) {
+      throw new Error('Debes indicar la ubicación actual donde está resguardado el objeto.')
     }
 
     // Todo está correcto: mostramos confirmación.
@@ -368,7 +364,8 @@ const confirmSubmit = async () => {
       title,
       description,
       categoryId,
-      locationId,
+      foundLocation: foundLocation.trim(),
+      currentLocation: currentLocation.trim(),
       eventDate: parsedDate,
       color,
       brand,
@@ -423,7 +420,7 @@ const confirmSubmit = async () => {
         <ActivityIndicator color="#003366" />
 
         <Text className="mt-3 text-sm text-admin-muted">
-          Cargando categorías y ubicaciones...
+          Cargando categorías...
         </Text>
       </View>
     )
@@ -578,57 +575,30 @@ const confirmSubmit = async () => {
   )}
 </View>
 
-      {/* Ubicación */}
+      {/* Ubicación donde se encontró */}
       <View>
         <Text className="mb-2 font-medium text-admin-text">
-          Ubicación *
+          Lugar donde se encontró *
         </Text>
+        <TextInput
+          value={foundLocation}
+          onChangeText={setFoundLocation}
+          placeholder="Ej. Biblioteca Central, salón 204 o cafetería"
+          className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
+        />
+      </View>
 
-        {locations.length === 0 ? (
-          <Text className="text-sm text-admin-muted">
-            No hay ubicaciones disponibles.
-          </Text>
-        ) : (
-          <View className="gap-2">
-            {locations.map((location) => {
-              const selected =
-                locationId === location.locationId
-
-              const locationName = [
-                location.campus,
-                location.building,
-                location.floor,
-                location.room,
-              ]
-                .filter(Boolean)
-                .join(' · ')
-
-              return (
-                <Pressable
-                  key={location.locationId}
-                  onPress={() =>
-                    setLocationId(location.locationId)
-                  }
-                  className={
-                    selected
-                      ? 'rounded-lg bg-admin-primary px-4 py-3'
-                      : 'rounded-lg border border-admin-border bg-white px-4 py-3'
-                  }
-                >
-                  <Text
-                    className={
-                      selected
-                        ? 'font-medium text-white'
-                        : 'text-admin-text'
-                    }
-                  >
-                    {locationName}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </View>
-        )}
+      {/* Ubicación actual de resguardo */}
+      <View>
+        <Text className="mb-2 font-medium text-admin-text">
+          Ubicación actual (resguardo) *
+        </Text>
+        <TextInput
+          value={currentLocation}
+          onChangeText={setCurrentLocation}
+          placeholder="Ej. Oficina de objetos perdidos, edificio 8"
+          className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
+        />
       </View>
 
       {/* Color, marca y modelo */}
@@ -893,30 +863,13 @@ const confirmSubmit = async () => {
         />
 
         <ConfirmationRow
-          label="Ubicación"
-          value={
-            (() => {
-              const selectedLocation =
-                locations.find(
-                  (location) =>
-                    location.locationId ===
-                    locationId,
-                )
+          label="Lugar encontrado"
+          value={foundLocation.trim() || 'Sin especificar'}
+        />
 
-              if (!selectedLocation) {
-                return 'Sin ubicación'
-              }
-
-              return [
-                selectedLocation.campus,
-                selectedLocation.building,
-                selectedLocation.floor,
-                selectedLocation.room,
-              ]
-                .filter(Boolean)
-                .join(' · ')
-            })()
-          }
+        <ConfirmationRow
+          label="Ubicación actual"
+          value={currentLocation.trim() || 'Sin especificar'}
         />
 
         <ConfirmationRow

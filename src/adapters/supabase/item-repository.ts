@@ -1,8 +1,14 @@
 import { supabase } from './client'
 import type { Database } from './database.types'
 
-type ObjectInsert =
-  Database['public']['Tables']['objects']['Insert']
+type ObjectInsert = Omit<
+  Database['public']['Tables']['objects']['Insert'],
+  'location_id'
+> & {
+  location_id: number | null
+  found_location: string
+  current_location: string
+}
 
 type ObjectStatus =
   Database['public']['Enums']['object_status']
@@ -26,7 +32,8 @@ export interface CreateObjectInput {
   title: string
   description: string
   categoryId: string
-  locationId: string
+  foundLocation: string
+  currentLocation: string
   eventDate: Date
 
   color?: string
@@ -44,7 +51,8 @@ export interface UpdateObjectInput {
   title: string
   description: string
   categoryId: string
-  locationId: string
+  foundLocation: string
+  currentLocation: string
   eventDate: Date
 
   color?: string
@@ -69,7 +77,9 @@ export interface FullObject {
   model: string | null
   observations: string | null
   categoryId: string
-  locationId: string
+  locationId: string | null
+  foundLocation: string
+  currentLocation: string
   eventDate: Date
   status: ObjectStatus
 }
@@ -85,7 +95,9 @@ export interface DashboardObject {
   categoryId: string
   categoryName: string
 
-  locationId: string
+  locationId: string | null
+  foundLocation: string
+  currentLocation: string
   campus: string
   building: string
   floor: string | null
@@ -112,6 +124,8 @@ export interface ReturnedObject {
   model: string | null
 
   categoryName: string
+  foundLocation: string
+  currentLocation: string
   campus: string
   building: string
 
@@ -215,6 +229,8 @@ export async function getObjects(): Promise<DashboardObject[]> {
       category_id,
       category_label,
       location_id,
+      found_location,
+      current_location,
       campus,
       building,
       status,
@@ -272,7 +288,10 @@ export async function getObjects(): Promise<DashboardObject[]> {
       locationId:
         item.location_id !== null
           ? String(item.location_id)
-          : '',
+          : null,
+
+      foundLocation: item.found_location ?? '',
+      currentLocation: item.current_location ?? '',
 
       campus:
         item.campus ?? 'Sin campus',
@@ -313,6 +332,8 @@ export async function getObjectById(
       category_id,
       category_label,
       location_id,
+      found_location,
+      current_location,
       campus,
       building,
       status,
@@ -366,7 +387,10 @@ export async function getObjectById(
     locationId:
       data.location_id !== null
         ? String(data.location_id)
-        : '',
+        : null,
+
+    foundLocation: data.found_location ?? '',
+    currentLocation: data.current_location ?? '',
 
     campus: data.campus ?? 'Sin campus',
     building:
@@ -426,6 +450,8 @@ export async function getReturnedObjects(
         brand,
         model,
         category_label,
+        found_location,
+        current_location,
         campus,
         building,
         event_date,
@@ -446,9 +472,10 @@ export async function getReturnedObjects(
   }
 
   if (location) {
-    // Busca tanto en edificio como en campus.
+    // Busca en el lugar donde se encontró y donde está resguardado,
+    // además de las ubicaciones históricas de campus y edificio.
     query = query.or(
-      `building.ilike.%${location}%,campus.ilike.%${location}%`,
+      `found_location.ilike.%${location}%,current_location.ilike.%${location}%,building.ilike.%${location}%,campus.ilike.%${location}%`,
     )
   }
 
@@ -497,6 +524,8 @@ export async function getReturnedObjects(
       model: item.model,
 
       categoryName: item.category_label ?? 'Sin categoría',
+      foundLocation: item.found_location ?? '',
+      currentLocation: item.current_location ?? '',
       campus: item.campus ?? 'Sin campus',
       building: item.building ?? 'Sin ubicación',
 
@@ -534,6 +563,8 @@ export async function getFullObjectById(
       observations,
       category_id,
       location_id,
+      found_location,
+      current_location,
       event_date,
       status
     `)
@@ -558,7 +589,9 @@ export async function getFullObjectById(
     model: data.model,
     observations: data.observations,
     categoryId: String(data.category_id),
-    locationId: String(data.location_id),
+    locationId: data.location_id !== null ? String(data.location_id) : null,
+    foundLocation: data.found_location ?? '',
+    currentLocation: data.current_location ?? '',
     eventDate: new Date(data.event_date),
     status: data.status,
   }
@@ -588,8 +621,15 @@ export async function updateObject(
     throw new Error('Debes seleccionar una categoría.')
   }
 
-  if (!input.locationId) {
-    throw new Error('Debes seleccionar una ubicación.')
+  const foundLocation = input.foundLocation.trim()
+  const currentLocation = input.currentLocation.trim()
+
+  if (!foundLocation) {
+    throw new Error('El lugar donde se encontró el objeto es obligatorio.')
+  }
+
+  if (!currentLocation) {
+    throw new Error('La ubicación actual del objeto es obligatoria.')
   }
 
   if (
@@ -603,7 +643,7 @@ export async function updateObject(
 
   const { error } = await supabase
     .from('objects')
-    .update({
+    .update(({
       title,
       description,
       color: input.color?.trim() || null,
@@ -611,9 +651,10 @@ export async function updateObject(
       model: input.model?.trim() || null,
       observations: input.observations?.trim() || null,
       category_id: Number(input.categoryId),
-      location_id: Number(input.locationId),
+      found_location: foundLocation,
+      current_location: currentLocation,
       event_date: input.eventDate.toISOString(),
-    })
+    }) as never)
     .eq('object_id', objectId)
 
   if (error) {
@@ -654,9 +695,18 @@ export async function createFoundObject(
     )
   }
 
-  if (!input.locationId) {
+  const foundLocation = input.foundLocation.trim()
+  const currentLocation = input.currentLocation.trim()
+
+  if (!foundLocation) {
     throw new Error(
-      'Debes seleccionar una ubicación.',
+      'El lugar donde se encontró el objeto es obligatorio.',
+    )
+  }
+
+  if (!currentLocation) {
+    throw new Error(
+      'La ubicación actual del objeto es obligatoria.',
     )
   }
 
@@ -713,7 +763,9 @@ export async function createFoundObject(
       input.observations?.trim() || null,
 
     category_id: Number(input.categoryId),
-    location_id: Number(input.locationId),
+    location_id: null,
+    found_location: foundLocation,
+    current_location: currentLocation,
 
     reported_by: user.id,
 
@@ -730,7 +782,7 @@ export async function createFoundObject(
 
   const { data, error } = await supabase
     .from('objects')
-    .insert(objectToInsert)
+    .insert(objectToInsert as never)
     .select('object_id, title')
     .single()
 
@@ -884,7 +936,9 @@ export interface RecentReturnedObject {
   categoryName: string
   isSensitive: boolean
 
-  locationId: string
+  locationId: string | null
+  foundLocation: string
+  currentLocation: string
   campus: string
   building: string
 
@@ -935,6 +989,8 @@ export async function getRecentReturnedObjects(): Promise<
       category_label,
       is_sensitive,
       location_id,
+      found_location,
+      current_location,
       campus,
       building,
       event_date,
@@ -990,7 +1046,10 @@ export async function getRecentReturnedObjects(): Promise<
       locationId:
         item.location_id !== null
           ? String(item.location_id)
-          : '',
+          : null,
+
+      foundLocation: item.found_location ?? '',
+      currentLocation: item.current_location ?? '',
 
       campus:
         item.campus ?? 'Sin campus',

@@ -7,6 +7,7 @@ import {
 } from '@/adapters/supabase/item-repository'
 import {
     AlertTriangle,
+    Building2,
     CheckCircle2,
     Clock3,
     MapPin,
@@ -299,11 +300,17 @@ const disputeResolved =
                   </Text>
                 ) : null}
 
-                <View className="mt-2 flex-row items-center gap-2">
+                <View className="mt-2 flex-row items-start gap-2">
                   <MapPin size={14} color="#7F8C8D" />
-
                   <Text className="flex-1 text-xs text-admin-muted">
-                    {item.building} · {item.campus}
+                    Encontrado: {item.foundLocation?.trim() || item.campus || 'Ubicación no especificada'}
+                  </Text>
+                </View>
+
+                <View className="mt-1 flex-row items-start gap-2">
+                  <Building2 size={14} color="#7F8C8D" />
+                  <Text className="flex-1 text-xs text-admin-muted">
+                    Resguardo: {item.currentLocation?.trim() || item.building || 'Ubicación no especificada'}
                   </Text>
                 </View>
 
