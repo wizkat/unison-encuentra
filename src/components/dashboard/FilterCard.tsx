@@ -130,6 +130,7 @@ export function FilterCard({
 
           <TextInput
             value={search}
+        maxLength={150}
             onChangeText={onSearchChange}
             placeholder="Ej. Mochila, Llaves..."
             placeholderTextColor="#9CA3AF"

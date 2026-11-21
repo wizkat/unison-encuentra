@@ -1,6 +1,7 @@
 import {
   getCategories,
   getObjects,
+  softDeleteObject,
   type CategoryOption,
   type DashboardObject,
 } from '@/adapters/supabase/item-repository'
@@ -14,7 +15,7 @@ import { ReturnedObjectsTable } from '@/components/dashboard/ReturnedObjectsTabl
 import { Sidebar } from '@/components/dashboard/Sidebar'
 import { UsersTable } from '@/components/dashboard/UsersTable'
 import { canDeleteItems, canManageItems, roleLabel } from '@/domain'
-import { notify } from '@/lib/alert'
+import { confirm, notify } from '@/lib/alert'
 import { useSession } from '@/providers/session-provider'
 import { useRouter } from 'expo-router'
 import {
@@ -31,7 +32,7 @@ import {
   Users as UsersIcon,
   type LucideIcon,
 } from 'lucide-react-native'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -146,11 +147,18 @@ const toDateKey = (date: Date) =>
 
 export default function Dashboard() {
   const router = useRouter()
+  const mainScrollRef = useRef<ScrollView>(null)
   const { session, signOut } = useSession()
 
   const { width } = useWindowDimensions()
 
-  const isMobile = width < 768
+  const isMobile = width < 900
+
+  const scrollToDetails = useCallback(() => {
+    setTimeout(() => {
+      mainScrollRef.current?.scrollToEnd({ animated: true })
+    }, 120)
+  }, [])
 
   const [allItems, setAllItems] = useState<
     DashboardObject[]
@@ -416,17 +424,33 @@ export default function Dashboard() {
   }
 
   /**
-   * Todavía no eliminamos físicamente el reporte.
-   *
-   * Primero conectaremos la acción con el flujo
-   * permitido por las políticas RLS.
+   * El administrador puede retirar un reporte del sistema mediante
+   * borrado lógico. Supabase conserva el registro y su auditoría.
    */
-  const handleDelete = (
-    item: DashboardObject,
-  ) => {
-    notify(
+  const handleDelete = (item: DashboardObject) => {
+    if (!session || !isAdmin) {
+      notify('Acceso denegado', 'Solo un administrador puede eliminar reportes.')
+      return
+    }
+
+    confirm(
       'Eliminar reporte',
-      `La eliminación de "${item.title}" todavía no está habilitada.`,
+      `¿Deseas eliminar el reporte "${item.title}"? Dejará de aparecer en los listados, pero se conservará su registro de auditoría.`,
+      () => {
+        void (async () => {
+          try {
+            await softDeleteObject(item.objectId, String(session.user.id))
+            await fetchDashboardData()
+            notify('Reporte eliminado', `El reporte "${item.title}" se eliminó correctamente.`)
+          } catch (error) {
+            notify(
+              'No se pudo eliminar',
+              error instanceof Error ? error.message : 'Ocurrió un error al eliminar el reporte.',
+            )
+          }
+        })()
+      },
+      'Eliminar',
     )
   }
 
@@ -519,6 +543,7 @@ export default function Dashboard() {
         ) : null}
 
         <ScrollView
+          ref={mainScrollRef}
           className="flex-1 p-4 md:p-6"
           contentContainerStyle={{
             paddingBottom: 40,
@@ -743,13 +768,13 @@ export default function Dashboard() {
         </View>
 
         {returnedAdminTab === 'history' ? (
-          <ReturnedObjectsTable />
+          <ReturnedObjectsTable onDetailsOpened={scrollToDetails} />
         ) : (
           <DeliveryDisputesTable />
         )}
       </>
     ) : (
-      <RecentReturnedObjects />
+      <RecentReturnedObjects onDetailsOpened={scrollToDetails} />
     )}
   </View>
 )}

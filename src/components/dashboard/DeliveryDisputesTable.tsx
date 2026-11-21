@@ -266,10 +266,10 @@ export function DeliveryDisputesTable() {
 
     const note = resolutionNote.trim()
 
-    if (note.length < 10) {
+    if (note.length < 10 || note.length > 1000) {
       setMessage({
         title: 'Resolución incompleta',
-        text: 'Describe la resolución con al menos 10 caracteres.',
+        text: 'La resolución debe contener entre 10 y 1000 caracteres.',
       })
 
       return
@@ -756,7 +756,7 @@ export function DeliveryDisputesTable() {
         onRequestClose={closeResolveModal}
       >
         <View className="flex-1 items-center justify-center bg-black/50 px-4">
-          <View className="w-full max-w-lg rounded-2xl bg-white shadow-lg">
+          <View className="w-full max-w-lg max-h-[92%] rounded-2xl bg-white shadow-lg">
             <View className="flex-row items-center justify-between border-b border-admin-border px-5 py-4">
               <View className="flex-1 pr-3">
                 <Text className="text-lg font-bold text-admin-text">
@@ -780,8 +780,8 @@ export function DeliveryDisputesTable() {
               </Pressable>
             </View>
 
-            <ScrollView className="max-h-[70vh]">
-              <View className="p-5">
+            <ScrollView className="max-h-[78vh]">
+              <View className="p-4 sm:p-5">
                 <View className="rounded-xl bg-amber-50 p-4">
                   <View className="flex-row items-start gap-2">
                     <AlertTriangle
@@ -805,6 +805,7 @@ export function DeliveryDisputesTable() {
 
                 <TextInput
                   value={resolutionNote}
+                  maxLength={1000}
                   onChangeText={setResolutionNote}
                   editable={!submitting}
                   multiline
@@ -833,16 +834,14 @@ export function DeliveryDisputesTable() {
                   <Pressable
                     disabled={
                       submitting ||
-                      resolutionNote.trim().length <
-                        10
+                      (resolutionNote.trim().length < 10 || resolutionNote.trim().length > 1000)
                     }
                     onPress={() =>
                       void handleResolve()
                     }
                     className={`rounded-xl px-5 py-3 ${
                       submitting ||
-                      resolutionNote.trim().length <
-                        10
+                      (resolutionNote.trim().length < 10 || resolutionNote.trim().length > 1000)
                         ? 'bg-gray-300'
                         : 'bg-admin-primary active:opacity-80'
                     }`}

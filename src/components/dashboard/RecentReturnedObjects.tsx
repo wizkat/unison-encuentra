@@ -25,7 +25,11 @@ import {
     View,
 } from 'react-native'
 
-export function RecentReturnedObjects() {
+export function RecentReturnedObjects({
+  onDetailsOpened,
+}: {
+  onDetailsOpened?: () => void
+}) {
   const [items, setItems] = useState<RecentReturnedObject[]>([])
   const [disputes, setDisputes] = useState<DeliveryDispute[]>([])
   const [loading, setLoading] = useState(true)
@@ -125,10 +129,10 @@ useEffect(() => {
 
     const trimmedReason = reason.trim()
 
-    if (trimmedReason.length < 10) {
+    if (trimmedReason.length < 10 || trimmedReason.length > 500) {
       setMessage({
         title: 'Motivo incompleto',
-        text: 'Describe el motivo de la disputa con al menos 10 caracteres.',
+        text: 'El motivo debe contener entre 10 y 500 caracteres.',
       })
 
       return
@@ -236,7 +240,13 @@ const disputeResolved =
   className="rounded-xl border border-admin-border bg-white px-4 py-3"
 >
                 <View className="flex-row items-start justify-between gap-3">
-                  <View className="flex-1">
+                  <Pressable
+                    onPress={() => {
+                      setSelected(item)
+                      onDetailsOpened?.()
+                    }}
+                    className="flex-1 active:opacity-70"
+                  >
                     <Text className="text-base font-bold text-admin-text">
                       {item.title}
                     </Text>
@@ -244,7 +254,7 @@ const disputeResolved =
                     <Text className="mt-1 text-xs font-semibold text-admin-primary">
                       {item.categoryName}
                     </Text>
-                  </View>
+                  </Pressable>
 
                   {alreadyDisputed ? (
   <View
@@ -325,6 +335,28 @@ const disputeResolved =
               </View>
             )
           })}
+        {selected ? (
+          <View className="mt-2 gap-3 rounded-2xl border border-admin-border bg-white p-5 shadow-sm">
+            <View className="flex-row items-center justify-between">
+              <Text className="flex-1 text-base font-bold text-admin-text">
+                Detalles: {selected.title}
+              </Text>
+              <Pressable onPress={() => setSelected(null)} className="px-2 py-1">
+                <Text className="text-xs font-semibold text-admin-muted">Cerrar</Text>
+              </Pressable>
+            </View>
+            {selected.description ? (
+              <Text className="text-sm leading-6 text-admin-muted">{selected.description}</Text>
+            ) : null}
+            <View className="gap-2 rounded-xl bg-admin-bg p-4">
+              <Text className="text-xs text-admin-text">Categoría: {selected.categoryName}</Text>
+              <Text className="text-xs text-admin-text">Lugar donde se encontró: {selected.foundLocation?.trim() || selected.campus || 'Ubicación no especificada'}</Text>
+              <Text className="text-xs text-admin-text">Ubicación actual: {selected.currentLocation?.trim() || selected.building || 'Ubicación no especificada'}</Text>
+              <Text className="text-xs text-admin-text">Fecha de entrega: {selected.returnedAt.toLocaleString()}</Text>
+              <Text className="text-xs text-admin-text">Entregado a: {selected.returnedTo}</Text>
+            </View>
+          </View>
+        ) : null}
         {totalPages > 1 ? (
   <View className="mt-5 flex-row items-center justify-center gap-2">
     <Pressable
@@ -411,7 +443,7 @@ const disputeResolved =
         onRequestClose={closeModal}
       >
         <View className="flex-1 items-center justify-center bg-black/50 px-4">
-          <View className="w-full max-w-lg rounded-2xl bg-white shadow-lg">
+          <View className="w-full max-w-lg max-h-[92%] rounded-2xl bg-white shadow-lg">
             <View className="flex-row items-center justify-between border-b border-admin-border px-5 py-4">
               <View className="flex-1 pr-3">
                 <Text className="text-lg font-bold text-admin-text">
@@ -432,8 +464,8 @@ const disputeResolved =
               </Pressable>
             </View>
 
-            <ScrollView className="max-h-[70vh]">
-              <View className="p-5">
+            <ScrollView className="max-h-[78vh]">
+              <View className="p-4 sm:p-5">
                 <View className="rounded-xl bg-amber-50 p-4">
                   <View className="flex-row items-start gap-2">
                     <AlertTriangle
@@ -456,6 +488,7 @@ const disputeResolved =
 
                 <TextInput
                   value={reason}
+                  maxLength={500}
                   onChangeText={setReason}
                   editable={!submitting}
                   multiline
@@ -484,12 +517,12 @@ const disputeResolved =
                   <Pressable
                     disabled={
                       submitting ||
-                      reason.trim().length < 10
+                      (reason.trim().length < 10 || reason.trim().length > 500)
                     }
                     onPress={() => void submitDispute()}
                     className={`rounded-xl px-5 py-3 ${
                       submitting ||
-                      reason.trim().length < 10
+                      (reason.trim().length < 10 || reason.trim().length > 500)
                         ? 'bg-gray-300'
                         : 'bg-admin-primary active:opacity-80'
                     }`}

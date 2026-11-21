@@ -1,38 +1,57 @@
-import { Alert, Platform } from 'react-native'
-
-/**
- * Alert.alert() en react-native-web es un no-op silencioso
- * (su implementación literal es `static alert() {}`): en web no
- * aparece ningún mensaje, ningún botón, ni error en consola. Como
- * el dashboard corre principalmente en web, cualquier alerta o
- * confirmación tiene que pasar por aquí en vez de por Alert.alert
- * directo.
- */
-
-export function notify(title: string, message?: string): void {
-  if (Platform.OS === 'web') {
-    window.alert(message ? `${title}\n\n${message}` : title)
-    return
-  }
-
-  Alert.alert(title, message)
+type AlertRequest = {
+  title: string
+  message?: string
+  kind: 'notice' | 'confirm'
+  confirmLabel?: string
+  onConfirm?: () => void
 }
 
+type AlertListener = (request: AlertRequest | null) => void
+
+let activeListener: AlertListener | null = null
+let pendingRequest: AlertRequest | null = null
+
+export function subscribeToAppAlerts(listener: AlertListener): () => void {
+  activeListener = listener
+  listener(pendingRequest)
+
+  return () => {
+    if (activeListener === listener) {
+      activeListener = null
+    }
+  }
+}
+
+function show(request: AlertRequest): void {
+  pendingRequest = request
+  activeListener?.(request)
+}
+
+export function dismissAppAlert(): void {
+  pendingRequest = null
+  activeListener?.(null)
+}
+
+/** Muestra avisos dentro de la interfaz de la aplicación, tanto en web como móvil. */
+export function notify(title: string, message?: string): void {
+  show({ title, message, kind: 'notice' })
+}
+
+/** Muestra una confirmación propia de la aplicación, sin diálogos del navegador. */
 export function confirm(
   title: string,
   message: string,
   onConfirm: () => void,
   confirmLabel = 'Confirmar',
 ): void {
-  if (Platform.OS === 'web') {
-    if (window.confirm(`${title}\n\n${message}`)) {
-      onConfirm()
-    }
-    return
-  }
+  show({ title, message, kind: 'confirm', onConfirm, confirmLabel })
+}
 
-  Alert.alert(title, message, [
-    { text: 'Cancelar', style: 'cancel' },
-    { text: confirmLabel, onPress: onConfirm },
-  ])
+export function acceptAppAlert(): void {
+  const request = pendingRequest
+  dismissAppAlert()
+
+  if (request?.kind === 'confirm') {
+    request.onConfirm?.()
+  }
 }

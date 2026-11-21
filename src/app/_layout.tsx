@@ -1,4 +1,5 @@
 import '@/global.css'
+import { AppAlertHost } from '@/components/AppAlertHost'
 
 import {
   SessionProvider,
@@ -22,6 +23,7 @@ export default function RootLayout() {
   return (
     <SessionProvider>
       <RootNavigator />
+      <AppAlertHost />
     </SessionProvider>
   )
 }

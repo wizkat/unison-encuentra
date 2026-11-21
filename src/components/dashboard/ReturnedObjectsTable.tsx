@@ -87,9 +87,13 @@ function EmptyState({ filtered }: { filtered: boolean }) {
   )
 }
 
-export function ReturnedObjectsTable() {
+export function ReturnedObjectsTable({
+  onDetailsOpened,
+}: {
+  onDetailsOpened?: () => void
+}) {
   const { width } = useWindowDimensions()
-  const isCompact = width < 720
+  const isCompact = width < 760
 
   const [items, setItems] = useState<ReturnedObject[]>([])
   const [loading, setLoading] = useState(true)
@@ -343,7 +347,10 @@ export function ReturnedObjectsTable() {
           {items.map((item) => (
             <Pressable
               key={item.objectId}
-              onPress={() => setSelected(item)}
+              onPress={() => {
+                setSelected(item)
+                onDetailsOpened?.()
+              }}
               className="gap-2 rounded-2xl border border-admin-border bg-white p-4 shadow-sm active:opacity-90"
             >
               <Text
@@ -403,7 +410,10 @@ export function ReturnedObjectsTable() {
           {items.map((item, index) => (
             <Pressable
               key={item.objectId}
-              onPress={() => setSelected(item)}
+              onPress={() => {
+                setSelected(item)
+                onDetailsOpened?.()
+              }}
               className={`flex-row items-center border-b border-admin-border last:border-b-0 hover:bg-admin-bg ${
                 index % 2 === 1 ? 'bg-admin-bg/40' : 'bg-white'
               }`}
@@ -563,6 +573,7 @@ function FilterField({
 
       <TextInput
         value={value}
+        maxLength={150}
         onChangeText={onChangeText}
         placeholder={placeholder}
         className="h-[42px] rounded-lg border border-admin-border bg-white px-3 text-sm text-admin-text"

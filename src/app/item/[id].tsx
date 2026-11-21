@@ -409,7 +409,7 @@ export default function ItemDetail() {
           paddingBottom: 40,
         }}
       >
-        <View className="bg-admin-primary px-5 py-8">
+        <View className="bg-admin-primary px-4 py-6 sm:px-5 sm:py-8">
           <SafeAreaView edges={['top']}>
             <Pressable
               onPress={() => {
@@ -432,7 +432,7 @@ export default function ItemDetail() {
               Editando objeto
             </Text>
 
-            <Text className="mt-2 text-3xl font-bold text-white">
+            <Text className="mt-2 text-2xl font-bold text-white sm:text-3xl">
               {editingObject.title}
             </Text>
           </SafeAreaView>
@@ -468,13 +468,13 @@ export default function ItemDetail() {
           paddingBottom: 40,
         }}
       >
-        <View className="bg-admin-primary px-5 py-8">
+        <View className="bg-admin-primary px-4 py-6 sm:px-5 sm:py-8">
           <SafeAreaView edges={['top']}>
             <Text className="text-sm font-semibold uppercase text-white/70">
               Objeto encontrado
             </Text>
 
-            <Text className="mt-2 text-3xl font-bold text-white">
+            <Text className="mt-2 text-2xl font-bold text-white sm:text-3xl">
               {item.title}
             </Text>
 
@@ -491,7 +491,7 @@ export default function ItemDetail() {
               accessibilityLabel="Ampliar fotografía del objeto"
               onPress={() => setPhotoViewerOpen(true)}
               className="overflow-hidden rounded-2xl border border-admin-border bg-slate-100"
-              style={{ width: '100%', height: 280, maxHeight: windowHeight * 0.42 }}
+              style={{ width: '100%', height: Math.min(280, Math.max(160, windowHeight * 0.34)), maxHeight: windowHeight * 0.42 }}
             >
               <Image
                 source={{ uri: selectedPhoto.url }}
@@ -529,7 +529,7 @@ export default function ItemDetail() {
                   >
                     <Image
                       source={{ uri: photo.url }}
-                      style={{ width: 64, height: 64 }}
+                      style={{ width: Math.min(64, Math.max(48, windowWidth * 0.14)), height: Math.min(64, Math.max(48, windowWidth * 0.14)) }}
                       contentFit="cover"
                     />
                   </Pressable>

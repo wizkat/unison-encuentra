@@ -72,7 +72,7 @@ function RoleBadge({ role }: { role: Role }) {
 export function UsersTable() {
   const { session } = useSession()
   const { width } = useWindowDimensions()
-  const isCompact = width < 720
+  const isCompact = width < 760
 
   const [users, setUsers] = useState<UserProfile[]>([])
   const [loading, setLoading] = useState(true)
@@ -242,6 +242,7 @@ useEffect(() => {
 
       <TextInput
         value={search}
+        maxLength={150}
         onChangeText={setSearch}
         placeholder="Nombre, correo institucional o matrícula..."
         placeholderTextColor="#9CA3AF"
