@@ -33,7 +33,7 @@ export default function SignIn() {
       <SafeAreaView className="flex-1">
 
         {/* Barra superior */}
-        <View className="h-[72px] flex-row items-center border-b border-admin-border bg-white px-6 md:px-10">
+        <View className="h-16 flex-row items-center border-b border-admin-border bg-white px-4 sm:h-[72px] sm:px-6 md:px-10">
           <GraduationCap size={26} color="#003366" />
 
           <View className="ml-3 flex-row items-center">
@@ -56,7 +56,7 @@ export default function SignIn() {
 
           {/* Panel izquierdo */}
           {isDesktop && (
-            <View className="flex-1 justify-center bg-admin-primary px-16">
+            <View className="flex-1 justify-center bg-admin-primary px-6 py-8 md:px-16">
               <View className="max-w-xl">
 
                 <View className="mb-8 h-20 w-20 items-center justify-center rounded-3xl bg-white/10">

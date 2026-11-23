@@ -102,18 +102,18 @@ export function HandoverModal({
   }, [objectId])
 
   const validateFields = (): boolean => {
-    if (claimant.trim().length < 3) {
+    if (!claimant.trim() || claimant.trim().length > 120 || !/^[\p{L}\p{M} .'-]+$/u.test(claimant.trim())) {
       notify(
         'Falta información',
-        'Especifica quién está reclamando el objeto.',
+        'Especifica un nombre válido (3 a 120 caracteres; solo letras, espacios, guiones y apóstrofes).',
       )
       return false
     }
 
-    if (claimantAnswer.trim().length < 10) {
+    if (claimantAnswer.trim().length < 10 || claimantAnswer.trim().length > 500) {
       notify(
         'Falta información',
-        'Describe lo que indicó la persona con al menos 10 caracteres.',
+        'La descripción debe contener entre 10 y 500 caracteres.',
       )
       return false
     }
@@ -250,7 +250,7 @@ export function HandoverModal({
       >
         <View className="flex-1 items-center justify-center bg-black/40 px-6">
           <View
-            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-md"
+            className="w-full max-w-lg rounded-2xl bg-white p-4 sm:p-6 shadow-md"
             style={{
               shadowColor: '#000',
               shadowOffset: { width: 0, height: 8 },
@@ -322,6 +322,7 @@ export function HandoverModal({
 
               <TextInput
                 value={claimant}
+                maxLength={120}
                 onChangeText={setClaimant}
                 placeholder="Nombre y, si la tiene, matrícula..."
                 className="rounded-lg border border-admin-border px-3 py-2.5 text-sm text-admin-text"
@@ -337,6 +338,7 @@ export function HandoverModal({
 
               <TextInput
                 value={claimantAnswer}
+                maxLength={500}
                 onChangeText={setClaimantAnswer}
                 placeholder="Escribe únicamente lo que indicó la persona..."
                 multiline

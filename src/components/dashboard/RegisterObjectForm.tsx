@@ -1,3 +1,4 @@
+import { validateText } from '@/domain/validation'
 import {
   createFoundObject,
   getCategories,
@@ -281,14 +282,9 @@ const handleDateChange = (
   try {
     setSuccessMessage('')
 
-    const cleanTitle = title.trim()
-    const cleanDescription = description.trim()
+    const cleanTitle = validateText(title, 'title', 'El nombre del objeto')
+    const cleanDescription = validateText(description, 'description', 'La descripción del objeto')
 
-    if (!cleanTitle) {
-      throw new Error(
-        'El nombre del objeto es obligatorio.',
-      )
-    }
 
     if (!categoryId) {
       throw new Error(
@@ -296,17 +292,6 @@ const handleDateChange = (
       )
     }
 
-    if (!cleanDescription) {
-      throw new Error(
-        'La descripción del objeto es obligatoria.',
-      )
-    }
-
-    if (cleanDescription.length < 10) {
-      throw new Error(
-        'La descripción debe contener al menos 10 caracteres.',
-      )
-    }
 
     if (!eventDate.trim()) {
       throw new Error(
@@ -324,13 +309,12 @@ const handleDateChange = (
       )
     }
 
-    if (!foundLocation.trim()) {
-      throw new Error('Debes indicar el lugar donde se encontró el objeto.')
-    }
-
-    if (!currentLocation.trim()) {
-      throw new Error('Debes indicar la ubicación actual donde está resguardado el objeto.')
-    }
+    validateText(foundLocation, 'location', 'El lugar donde se encontró el objeto')
+    validateText(currentLocation, 'location', 'La ubicación actual del objeto')
+    validateText(color, 'color', 'El color', true)
+    validateText(brand, 'brand', 'La marca', true)
+    validateText(model, 'model', 'El modelo', true)
+    validateText(observations, 'observations', 'Las observaciones', true)
 
     // Todo está correcto: mostramos confirmación.
     setConfirmationModalVisible(true)
@@ -448,6 +432,7 @@ const confirmSubmit = async () => {
 
         <TextInput
           value={title}
+          maxLength={150}
           onChangeText={setTitle}
           placeholder="Ej. Calculadora TI-84"
           className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
@@ -506,6 +491,7 @@ const confirmSubmit = async () => {
 
         <TextInput
           value={description}
+          maxLength={2000}
           onChangeText={setDescription}
           placeholder="Describe el objeto y sus características..."
           multiline
@@ -582,6 +568,7 @@ const confirmSubmit = async () => {
         </Text>
         <TextInput
           value={foundLocation}
+          maxLength={150}
           onChangeText={setFoundLocation}
           placeholder="Ej. Biblioteca Central, salón 204 o cafetería"
           className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
@@ -595,6 +582,7 @@ const confirmSubmit = async () => {
         </Text>
         <TextInput
           value={currentLocation}
+          maxLength={150}
           onChangeText={setCurrentLocation}
           placeholder="Ej. Oficina de objetos perdidos, edificio 8"
           className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
@@ -611,6 +599,7 @@ const confirmSubmit = async () => {
 
           <TextInput
             value={color}
+          maxLength={40}
             onChangeText={setColor}
             placeholder="Ej. Negro"
             className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
@@ -624,6 +613,7 @@ const confirmSubmit = async () => {
 
           <TextInput
             value={brand}
+          maxLength={60}
             onChangeText={setBrand}
             placeholder="Ej. Texas Instruments"
             className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
@@ -637,6 +627,7 @@ const confirmSubmit = async () => {
 
           <TextInput
             value={model}
+          maxLength={60}
             onChangeText={setModel}
             placeholder="Ej. TI-84"
             className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
@@ -659,6 +650,7 @@ const confirmSubmit = async () => {
 
 <TextInput
   value={observations}
+          maxLength={500}
   onChangeText={setObservations}
   placeholder="Ej. Tiene una calcomanía debajo y un rayón en la esquina..."
   multiline

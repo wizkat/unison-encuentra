@@ -1,3 +1,4 @@
+import { validateText } from '@/domain/validation'
 import {
   getCategories,
   updateObject,
@@ -123,22 +124,13 @@ export function EditObjectForm({
     }
 
     try {
-      const cleanTitle = title.trim()
-      const cleanDescription = description.trim()
-      const cleanFoundLocation = foundLocation.trim()
-      const cleanCurrentLocation = currentLocation.trim()
+      const cleanTitle = validateText(title, 'title', 'El nombre del objeto')
+      const cleanDescription = validateText(description, 'description', 'La descripción del objeto')
+      const cleanFoundLocation = validateText(foundLocation, 'location', 'El lugar donde se encontró el objeto')
+      const cleanCurrentLocation = validateText(currentLocation, 'location', 'La ubicación actual del objeto')
 
-      if (!cleanTitle) {
-        throw new Error('El nombre del objeto es obligatorio.')
-      }
       if (!categoryId.trim()) {
         throw new Error('Debes seleccionar una categoría.')
-      }
-      if (!cleanDescription) {
-        throw new Error('La descripción del objeto es obligatoria.')
-      }
-      if (cleanDescription.length < 10) {
-        throw new Error('La descripción debe contener al menos 10 caracteres.')
       }
       if (!eventDate.trim()) {
         throw new Error('La fecha en que se encontró el objeto es obligatoria.')
@@ -148,12 +140,10 @@ export function EditObjectForm({
       if (Number.isNaN(parsedDate.getTime())) {
         throw new Error('La fecha no es válida. Utiliza el formato AAAA-MM-DD.')
       }
-      if (!cleanFoundLocation) {
-        throw new Error('El lugar donde se encontró el objeto es obligatorio.')
-      }
-      if (!cleanCurrentLocation) {
-        throw new Error('La ubicación actual del objeto es obligatoria.')
-      }
+      validateText(color, 'color', 'El color', true)
+      validateText(brand, 'brand', 'La marca', true)
+      validateText(model, 'model', 'El modelo', true)
+      validateText(observations, 'observations', 'Las observaciones', true)
 
       setSaving(true)
 
@@ -205,6 +195,7 @@ export function EditObjectForm({
 
         <TextInput
           value={title}
+          maxLength={150}
           onChangeText={setTitle}
           className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
         />
@@ -253,6 +244,7 @@ export function EditObjectForm({
 
         <TextInput
           value={description}
+          maxLength={2000}
           onChangeText={setDescription}
           multiline
           numberOfLines={4}
@@ -318,6 +310,7 @@ export function EditObjectForm({
         </Text>
         <TextInput
           value={foundLocation}
+          maxLength={150}
           onChangeText={setFoundLocation}
           placeholder="Ej. Biblioteca Central, salón 204"
           className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
@@ -331,6 +324,7 @@ export function EditObjectForm({
         </Text>
         <TextInput
           value={currentLocation}
+          maxLength={150}
           onChangeText={setCurrentLocation}
           placeholder="Ej. Oficina de objetos perdidos, edificio 8"
           className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
@@ -344,6 +338,7 @@ export function EditObjectForm({
 
           <TextInput
             value={color}
+          maxLength={40}
             onChangeText={setColor}
             className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
           />
@@ -354,6 +349,7 @@ export function EditObjectForm({
 
           <TextInput
             value={brand}
+          maxLength={60}
             onChangeText={setBrand}
             className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
           />
@@ -364,6 +360,7 @@ export function EditObjectForm({
 
           <TextInput
             value={model}
+          maxLength={60}
             onChangeText={setModel}
             className="rounded-lg border border-admin-border bg-white px-4 py-3 text-admin-text"
           />
@@ -378,6 +375,7 @@ export function EditObjectForm({
 
         <TextInput
           value={observations}
+          maxLength={500}
           onChangeText={setObservations}
           multiline
           numberOfLines={3}

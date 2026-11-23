@@ -126,7 +126,7 @@ export function ReportsTable({
   onHandover,
 }: ReportsTableProps) {
   const { width } = useWindowDimensions()
-  const isCompact = width < 720
+  const isCompact = width < 760
 
   if (items.length === 0) {
     return (

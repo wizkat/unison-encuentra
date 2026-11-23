@@ -6,6 +6,7 @@ import {
   Pressable,
   Text,
   View,
+  useWindowDimensions,
   type View as RNView,
 } from 'react-native'
 
@@ -28,6 +29,7 @@ interface Anchor {
 }
 
 export function SelectField({ label, value, options, onChange }: SelectFieldProps) {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions()
   const [open, setOpen] = useState(false)
   const [anchor, setAnchor] = useState<Anchor | null>(null)
   const triggerRef = useRef<RNView>(null)
@@ -66,10 +68,10 @@ export function SelectField({ label, value, options, onChange }: SelectFieldProp
             <View
               style={{
                 position: 'absolute',
-                top: anchor.y,
-                left: anchor.x,
-                width: Math.max(anchor.width, 200),
-                maxHeight: 280,
+                top: Math.min(anchor.y, Math.max(12, windowHeight - 292)),
+                left: Math.max(12, Math.min(anchor.x, windowWidth - Math.min(windowWidth - 24, Math.max(anchor.width, 200)) - 12)),
+                width: Math.min(windowWidth - 24, Math.max(anchor.width, 200)),
+                maxHeight: Math.min(280, windowHeight - 32),
               }}
               className="overflow-hidden rounded-xl border border-admin-border bg-white shadow-md"
             >

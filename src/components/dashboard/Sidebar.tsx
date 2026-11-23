@@ -176,7 +176,7 @@ export function Sidebar({
       >
         <View className="flex-1 items-center justify-center bg-black/40 px-5">
           <View
-            className="w-full max-w-[420px] rounded-2xl bg-white p-6"
+            className="w-full max-w-[420px] rounded-2xl bg-white p-5 sm:p-6"
             style={{
               shadowColor: '#000',
               shadowOffset: { width: 0, height: 8 },

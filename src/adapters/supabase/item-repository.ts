@@ -1,3 +1,4 @@
+import { validateText } from '@/domain/validation'
 import { supabase } from './client'
 import type { Database } from './database.types'
 
@@ -548,6 +549,43 @@ export async function getReturnedObjects(
  * ser el operador que lo reportó o cualquier operador — lo hace
  * cumplir la política RLS, esto solo pide las columnas.
  */
+/**
+ * Oculta un reporte mediante borrado lógico.
+ * La política y el trigger de Supabase reservan deleted_at/deleted_by
+ * exclusivamente para administradores; no se elimina físicamente
+ * el registro ni su historial de auditoría.
+ */
+export async function softDeleteObject(
+  objectId: string,
+  deletedBy: string,
+): Promise<void> {
+  if (!objectId || !deletedBy) {
+    throw new Error('No se pudo identificar el reporte o al administrador.')
+  }
+
+  const { data, error } = await supabase
+    .from('objects')
+    .update({
+      deleted_at: new Date().toISOString(),
+      deleted_by: deletedBy,
+    })
+    .eq('object_id', objectId)
+    .is('deleted_at', null)
+    .select('object_id')
+    .maybeSingle()
+
+  if (error) {
+    console.error('[ITEMS] Error eliminando reporte:', error)
+    throw new Error(
+      'No se pudo eliminar el reporte. Verifica que tengas permisos de administrador.',
+    )
+  }
+
+  if (!data) {
+    throw new Error('El reporte ya no existe o ya fue eliminado.')
+  }
+}
+
 export async function getFullObjectById(
   objectId: string,
 ): Promise<FullObject | null> {
@@ -606,31 +644,15 @@ export async function updateObject(
   objectId: string,
   input: UpdateObjectInput,
 ): Promise<void> {
-  const title = input.title.trim()
-  const description = input.description.trim()
-
-  if (!title) {
-    throw new Error('El nombre del objeto es obligatorio.')
-  }
-
-  if (!description) {
-    throw new Error('La descripción del objeto es obligatoria.')
-  }
+  const title = validateText(input.title, 'title', 'El nombre del objeto')
+  const description = validateText(input.description, 'description', 'La descripción del objeto')
 
   if (!input.categoryId) {
     throw new Error('Debes seleccionar una categoría.')
   }
 
-  const foundLocation = input.foundLocation.trim()
-  const currentLocation = input.currentLocation.trim()
-
-  if (!foundLocation) {
-    throw new Error('El lugar donde se encontró el objeto es obligatorio.')
-  }
-
-  if (!currentLocation) {
-    throw new Error('La ubicación actual del objeto es obligatoria.')
-  }
+  const foundLocation = validateText(input.foundLocation, 'location', 'El lugar donde se encontró el objeto')
+  const currentLocation = validateText(input.currentLocation, 'location', 'La ubicación actual del objeto')
 
   if (
     !(input.eventDate instanceof Date) ||
@@ -638,6 +660,11 @@ export async function updateObject(
   ) {
     throw new Error('La fecha del objeto no es válida.')
   }
+
+  validateText(input.color ?? '', 'color', 'El color', true)
+  validateText(input.brand ?? '', 'brand', 'La marca', true)
+  validateText(input.model ?? '', 'model', 'El modelo', true)
+  validateText(input.observations ?? '', 'observations', 'Las observaciones', true)
 
   console.log('[ITEMS] Actualizando objeto:', objectId)
 
@@ -674,20 +701,8 @@ export async function createFoundObject(
   // 1. Validaciones
   // ----------------------------------------------------------
 
-  const title = input.title.trim()
-  const description = input.description.trim()
-
-  if (!title) {
-    throw new Error(
-      'El nombre del objeto es obligatorio.',
-    )
-  }
-
-  if (!description) {
-    throw new Error(
-      'La descripción del objeto es obligatoria.',
-    )
-  }
+  const title = validateText(input.title, 'title', 'El nombre del objeto')
+  const description = validateText(input.description, 'description', 'La descripción del objeto')
 
   if (!input.categoryId) {
     throw new Error(
@@ -695,20 +710,8 @@ export async function createFoundObject(
     )
   }
 
-  const foundLocation = input.foundLocation.trim()
-  const currentLocation = input.currentLocation.trim()
-
-  if (!foundLocation) {
-    throw new Error(
-      'El lugar donde se encontró el objeto es obligatorio.',
-    )
-  }
-
-  if (!currentLocation) {
-    throw new Error(
-      'La ubicación actual del objeto es obligatoria.',
-    )
-  }
+  const foundLocation = validateText(input.foundLocation, 'location', 'El lugar donde se encontró el objeto')
+  const currentLocation = validateText(input.currentLocation, 'location', 'La ubicación actual del objeto')
 
   if (!(input.eventDate instanceof Date)) {
     throw new Error(
@@ -721,6 +724,11 @@ export async function createFoundObject(
       'La fecha del objeto no es válida.',
     )
   }
+
+  validateText(input.color ?? '', 'color', 'El color', true)
+  validateText(input.brand ?? '', 'brand', 'La marca', true)
+  validateText(input.model ?? '', 'model', 'El modelo', true)
+  validateText(input.observations ?? '', 'observations', 'Las observaciones', true)
 
   // ----------------------------------------------------------
   // 2. Obtener usuario autenticado
@@ -823,11 +831,11 @@ export async function markObjectReturned(
   const trimmedRecipient = recipient.trim()
   const trimmedNote = note.trim()
 
-  if (trimmedRecipient.length < 3) {
+  if (trimmedRecipient.length < 3 || trimmedRecipient.length > 120 || !/^[\p{L}\p{M} .'-]+$/u.test(trimmedRecipient)) {
     throw new Error('Especifica a quién se le entregó el objeto.')
   }
 
-  if (trimmedNote.length < 10) {
+  if (trimmedNote.length < 10 || trimmedNote.length > 500) {
     throw new Error(
       'Describe cómo se verificó (mínimo 10 caracteres).',
     )
@@ -865,13 +873,13 @@ export async function registerOwnershipVerification(
   const trimmedClaimant = claimant.trim()
   const trimmedAnswer = claimantAnswer.trim()
 
-  if (trimmedClaimant.length < 3) {
+  if (trimmedClaimant.length < 3 || trimmedClaimant.length > 120 || !/^[\p{L}\p{M} .'-]+$/u.test(trimmedClaimant)) {
     throw new Error(
       'Especifica quién está reclamando el objeto.',
     )
   }
 
-  if (trimmedAnswer.length < 10) {
+  if (trimmedAnswer.length < 10 || trimmedAnswer.length > 500) {
     throw new Error(
       'Describe lo que indicó la persona con al menos 10 caracteres.',
     )
@@ -1083,7 +1091,7 @@ export async function openDeliveryDispute(
 ): Promise<number> {
   const trimmedReason = reason.trim()
 
-  if (trimmedReason.length < 10) {
+  if (trimmedReason.length < 10 || trimmedReason.length > 500) {
     throw new Error(
       'Explica el motivo de la disputa con al menos 10 caracteres.',
     )
@@ -1194,7 +1202,7 @@ export async function resolveDeliveryDispute(
 ): Promise<void> {
   const trimmedNote = resolutionNote.trim()
 
-  if (trimmedNote.length < 10) {
+  if (trimmedNote.length < 10 || trimmedNote.length > 1000) {
     throw new Error(
       'Describe la resolución con al menos 10 caracteres.',
     )
