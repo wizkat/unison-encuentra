@@ -94,22 +94,31 @@ export const validateText = (
   const clean = cleanText(value)
   const { min, max } = TEXT_LIMITS[field]
 
+  // La etiqueta empieza con su artículo ("La descripción", "Las
+  // observaciones"): de él salen el género y el número de los mensajes.
+  const article = label.split(' ')[0].toLowerCase()
+  const feminine = article === 'la' || article === 'las'
+  const plural = article === 'los' || article === 'las'
+  const required = `obligatori${feminine ? 'a' : 'o'}${plural ? 's' : ''}`
+  const must = plural ? 'deben' : 'debe'
+  const cannot = plural ? 'no pueden' : 'no puede'
+
   if (optional && !clean) return ''
-  if (!clean) throw new Error(`${label} es obligatorio.`)
+  if (!clean) throw new Error(`${label} ${plural ? 'son' : 'es'} ${required}.`)
   if (!hasLetterOrNumber(clean)) {
-    throw new Error(`${label} debe contener al menos una letra o un número; no puede contener solamente símbolos.`)
+    throw new Error(`${label} ${must} contener al menos una letra o un número; ${cannot} contener solamente símbolos.`)
   }
   if (clean.length < min) {
-    throw new Error(`${label} debe contener al menos ${min} caracteres, sin contar espacios al inicio o al final.`)
+    throw new Error(`${label} ${must} contener al menos ${min} caracteres, sin contar espacios al inicio o al final.`)
   }
   if (clean.length > max) {
-    throw new Error(`${label} no puede superar los ${max} caracteres.`)
+    throw new Error(`${label} ${cannot} superar los ${max} caracteres.`)
   }
 
   validateCharacterSet(clean, field)
 
   if (isObviousPattern(clean)) {
-    throw new Error(`${label} no puede contener secuencias o patrones repetitivos como "qwerty", "1234", "aaaaa" o "11111".`)
+    throw new Error(`${label} ${cannot} contener secuencias o patrones repetitivos como "qwerty", "1234", "aaaaa" o "11111".`)
   }
 
   return clean

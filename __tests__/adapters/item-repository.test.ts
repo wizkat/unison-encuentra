@@ -37,7 +37,8 @@ const validInput: CreateObjectInput = {
   title: '  Mochila negra  ',
   description: '  Con laptop  ',
   categoryId: '3',
-  locationId: '7',
+  foundLocation: '  Biblioteca Central, planta baja  ',
+  currentLocation: 'Oficina de objetos perdidos',
   eventDate: new Date('2026-10-01T10:00:00Z'),
   color: '  ',
   brand: ' Jansport ',
@@ -102,7 +103,9 @@ describe('getObjects', () => {
       description: '',
       categoryId: '',
       categoryName: 'Sin categoría',
-      locationId: '',
+      locationId: null,
+      foundLocation: '',
+      currentLocation: '',
       campus: 'Sin campus',
       building: 'Sin ubicación',
       isMine: false,
@@ -204,6 +207,8 @@ describe('getFullObjectById', () => {
       observations: 'Tiene una etiqueta con iniciales',
       categoryId: '4',
       locationId: '2',
+      foundLocation: '',
+      currentLocation: '',
       eventDate: new Date('2026-10-10T10:00:00Z'),
       status: 'available',
     })
@@ -256,7 +261,10 @@ describe('getReturnedObjects', () => {
 
     const calls = mock.lastCalls()
     expect(calls).toContainEqual({ method: 'ilike', args: ['title', '%llaves%'] })
-    expect(calls).toContainEqual({ method: 'or', args: ['building.ilike.%5K%,campus.ilike.%5K%'] })
+    expect(calls).toContainEqual({
+      method: 'or',
+      args: ['found_location.ilike.%5K%,current_location.ilike.%5K%,building.ilike.%5K%,campus.ilike.%5K%'],
+    })
     expect(calls).toContainEqual({ method: 'ilike', args: ['returned_to', '%Ana%'] })
   })
 
@@ -292,7 +300,9 @@ describe('createFoundObject', () => {
     ['título vacío', { title: '   ' }, 'El nombre del objeto es obligatorio.'],
     ['descripción vacía', { description: '' }, 'La descripción del objeto es obligatoria.'],
     ['sin categoría', { categoryId: '' }, 'Debes seleccionar una categoría.'],
-    ['sin ubicación', { locationId: '' }, 'Debes seleccionar una ubicación.'],
+    ['sin lugar de hallazgo', { foundLocation: '   ' }, 'El lugar donde se encontró el objeto es obligatorio.'],
+    ['sin ubicación actual', { currentLocation: '' }, 'La ubicación actual del objeto es obligatoria.'],
+    ['observaciones solo con símbolos', { observations: '!!!!!!!!!!!!' }, 'Las observaciones deben contener al menos una letra o un número'],
     ['fecha inválida', { eventDate: new Date('no-es-fecha') }, 'La fecha del objeto no es válida.'],
   ])('valida %s', async (_caso, override, message) => {
     await expect(createFoundObject({ ...validInput, ...override })).rejects.toThrow(message)
@@ -330,7 +340,9 @@ describe('createFoundObject', () => {
       model: null,
       observations: null,
       category_id: 3,
-      location_id: 7,
+      location_id: null,
+      found_location: 'Biblioteca Central, planta baja',
+      current_location: 'Oficina de objetos perdidos',
       reported_by: 'u-1',
       event_date: '2026-10-01T10:00:00.000Z',
     })
@@ -358,7 +370,12 @@ describe('updateObject', () => {
 
     const update = mock.lastCalls().find((c) => c.method === 'update')
     expect(update?.args[0]).not.toHaveProperty('status')
-    expect(update?.args[0]).toMatchObject({ title: 'Mochila negra', category_id: 3 })
+    expect(update?.args[0]).toMatchObject({
+      title: 'Mochila negra',
+      category_id: 3,
+      found_location: 'Biblioteca Central, planta baja',
+      current_location: 'Oficina de objetos perdidos',
+    })
     expect(mock.lastCalls()).toContainEqual({ method: 'eq', args: ['object_id', '15'] })
   })
 

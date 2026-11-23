@@ -215,12 +215,19 @@ describe('RegisterObjectForm — envío con fotos', () => {
     )
     await act(async () => {
       await fireEvent.press(screen.getByText('Mochilas'))
-      await fireEvent.press(screen.getByText('Hermosillo · 5K'))
       await fireEvent.press(screen.getByText('Seleccionar fecha'))
     })
     await act(async () => {
       await fireEvent.press(screen.getByTestId('fake-date-picker'))
     })
+    await fireEvent.changeText(
+      screen.getByPlaceholderText('Ej. Biblioteca Central, salón 204 o cafetería'),
+      'Biblioteca Central, planta baja',
+    )
+    await fireEvent.changeText(
+      screen.getByPlaceholderText('Ej. Oficina de objetos perdidos, edificio 8'),
+      'Oficina de objetos perdidos',
+    )
   }
 
   async function submitAndConfirm() {

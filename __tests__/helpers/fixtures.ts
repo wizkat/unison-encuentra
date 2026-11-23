@@ -42,6 +42,8 @@ export const makeDashboardObject = (
   categoryId: '1',
   categoryName: 'Mochilas',
   locationId: '1',
+  foundLocation: 'Edificio 5K, planta baja',
+  currentLocation: 'Oficina de objetos perdidos',
   campus: 'Hermosillo',
   building: 'Edificio 5K',
   floor: null,

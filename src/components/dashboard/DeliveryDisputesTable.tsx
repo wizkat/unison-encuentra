@@ -810,7 +810,6 @@ export function DeliveryDisputesTable() {
                   editable={!submitting}
                   multiline
                   numberOfLines={5}
-                  maxLength={1000}
                   placeholder="Describe cómo se atendió el caso presencialmente..."
                   textAlignVertical="top"
                   className="min-h-32 rounded-xl border border-admin-border px-4 py-3 text-sm text-admin-text"

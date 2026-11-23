@@ -39,8 +39,8 @@ describe('ReportsTable', () => {
     expect(screen.getByText('Mochila negra')).toBeTruthy()
     expect(screen.getByText('Jansport')).toBeTruthy()
     expect(screen.getByText('Mochilas')).toBeTruthy()
-    expect(screen.getByText('Edificio 5K')).toBeTruthy()
-    expect(screen.getByText('Hermosillo')).toBeTruthy()
+    expect(screen.getByText('Encontrado: Edificio 5K, planta baja')).toBeTruthy()
+    expect(screen.getByText('Resguardo: Oficina de objetos perdidos')).toBeTruthy()
   })
 
   it('un miembro solo puede ver el objeto', async () => {

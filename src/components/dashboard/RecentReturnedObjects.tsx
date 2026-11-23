@@ -353,7 +353,6 @@ const disputeResolved =
               <Text className="text-xs text-admin-text">Lugar donde se encontró: {selected.foundLocation?.trim() || selected.campus || 'Ubicación no especificada'}</Text>
               <Text className="text-xs text-admin-text">Ubicación actual: {selected.currentLocation?.trim() || selected.building || 'Ubicación no especificada'}</Text>
               <Text className="text-xs text-admin-text">Fecha de entrega: {selected.returnedAt.toLocaleString()}</Text>
-              <Text className="text-xs text-admin-text">Entregado a: {selected.returnedTo}</Text>
             </View>
           </View>
         ) : null}
@@ -493,7 +492,6 @@ const disputeResolved =
                   editable={!submitting}
                   multiline
                   numberOfLines={5}
-                  maxLength={500}
                   placeholder="Describe brevemente por qué consideras que esta entrega debe revisarse..."
                   textAlignVertical="top"
                   className="min-h-32 rounded-xl border border-admin-border bg-white px-4 py-3 text-sm text-admin-text"

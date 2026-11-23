@@ -1,84 +1,79 @@
-import { Alert, Platform } from 'react-native'
+import {
+  acceptAppAlert,
+  confirm,
+  dismissAppAlert,
+  notify,
+  subscribeToAppAlerts,
+} from '@/lib/alert'
 
-import { confirm, notify } from '@/lib/alert'
-
-const setPlatform = (os: typeof Platform.OS) => {
-  Object.defineProperty(Platform, 'OS', { get: () => os, configurable: true })
-}
-
+// Los avisos se muestran con AppAlertHost (un modal propio de la app),
+// así que la prueba observa lo que recibe su suscriptor.
 describe('lib/alert', () => {
-  const originalOS = Platform.OS
+  let listener: jest.Mock
+  let unsubscribe: () => void
 
   beforeEach(() => {
-    jest.spyOn(Alert, 'alert').mockImplementation(() => {})
+    dismissAppAlert()
+    listener = jest.fn()
+    unsubscribe = subscribeToAppAlerts(listener)
+    listener.mockClear()
   })
 
   afterEach(() => {
-    setPlatform(originalOS)
-    jest.restoreAllMocks()
+    unsubscribe()
+    dismissAppAlert()
   })
 
-  describe('en web', () => {
-    beforeEach(() => {
-      setPlatform('web')
-      ;(globalThis as any).window.alert = jest.fn()
-      ;(globalThis as any).window.confirm = jest.fn()
-    })
-
-    it('notify usa window.alert con título y mensaje', () => {
-      notify('Listo', 'Objeto guardado')
-      expect(window.alert).toHaveBeenCalledWith('Listo\n\nObjeto guardado')
-      expect(Alert.alert).not.toHaveBeenCalled()
-    })
-
-    it('notify sin mensaje muestra solo el título', () => {
-      notify('Listo')
-      expect(window.alert).toHaveBeenCalledWith('Listo')
-    })
-
-    it('confirm ejecuta la acción si el usuario acepta', () => {
-      ;(window.confirm as jest.Mock).mockReturnValue(true)
-      const onConfirm = jest.fn()
-      confirm('Eliminar', '¿Seguro?', onConfirm)
-      expect(window.confirm).toHaveBeenCalledWith('Eliminar\n\n¿Seguro?')
-      expect(onConfirm).toHaveBeenCalledTimes(1)
-    })
-
-    it('confirm no ejecuta la acción si el usuario cancela', () => {
-      ;(window.confirm as jest.Mock).mockReturnValue(false)
-      const onConfirm = jest.fn()
-      confirm('Eliminar', '¿Seguro?', onConfirm)
-      expect(onConfirm).not.toHaveBeenCalled()
-    })
+  it('notify publica un aviso con título y mensaje', () => {
+    notify('Listo', 'Objeto guardado')
+    expect(listener).toHaveBeenCalledWith({ title: 'Listo', message: 'Objeto guardado', kind: 'notice' })
   })
 
-  describe('en nativo', () => {
-    beforeEach(() => setPlatform('android'))
+  it('notify sin mensaje publica solo el título', () => {
+    notify('Listo')
+    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ title: 'Listo', message: undefined }))
+  })
 
-    it('notify usa Alert.alert', () => {
-      notify('Listo', 'Objeto guardado')
-      expect(Alert.alert).toHaveBeenCalledWith('Listo', 'Objeto guardado')
-    })
+  it('confirm publica la etiqueta indicada y no ejecuta la acción todavía', () => {
+    const onConfirm = jest.fn()
+    confirm('Eliminar', '¿Seguro?', onConfirm, 'Eliminar')
 
-    it('confirm muestra botones Cancelar y la etiqueta indicada', () => {
-      const onConfirm = jest.fn()
-      confirm('Eliminar', '¿Seguro?', onConfirm, 'Eliminar')
+    expect(listener).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Eliminar', message: '¿Seguro?', kind: 'confirm', confirmLabel: 'Eliminar' }),
+    )
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
 
-      const buttons = (Alert.alert as jest.Mock).mock.calls[0][2]
-      expect(buttons).toEqual([
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Eliminar', onPress: onConfirm },
-      ])
-      expect(onConfirm).not.toHaveBeenCalled()
+  it('confirm usa "Confirmar" como etiqueta por defecto', () => {
+    confirm('Título', 'Mensaje', () => {})
+    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: 'Confirmar' }))
+  })
 
-      buttons[1].onPress()
-      expect(onConfirm).toHaveBeenCalledTimes(1)
-    })
+  it('aceptar una confirmación ejecuta la acción una vez y cierra el aviso', () => {
+    const onConfirm = jest.fn()
+    confirm('Eliminar', '¿Seguro?', onConfirm)
+    acceptAppAlert()
+    acceptAppAlert()
 
-    it('confirm usa "Confirmar" como etiqueta por defecto', () => {
-      confirm('Título', 'Mensaje', () => {})
-      const buttons = (Alert.alert as jest.Mock).mock.calls[0][2]
-      expect(buttons[1].text).toBe('Confirmar')
-    })
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenLastCalledWith(null)
+  })
+
+  it('cancelar no ejecuta la acción', () => {
+    const onConfirm = jest.fn()
+    confirm('Eliminar', '¿Seguro?', onConfirm)
+    dismissAppAlert()
+    acceptAppAlert()
+
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('un suscriptor nuevo recibe el aviso pendiente', () => {
+    notify('Pendiente')
+    unsubscribe()
+
+    const late = jest.fn()
+    unsubscribe = subscribeToAppAlerts(late)
+    expect(late).toHaveBeenCalledWith(expect.objectContaining({ title: 'Pendiente' }))
   })
 })
