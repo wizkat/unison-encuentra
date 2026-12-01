@@ -95,9 +95,9 @@ Este archivo no debe subirse al repositorio.
 Debe contener las siguientes variables:
 
 ```env
-EXPO_PUBLIC_SUPABASE_URL=https://oyvfedcsxroxanyhfltb.supabase.co
-EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_7N7Qckipgp7J6dpBx5TorA_ptv_965h
-EXPO_PUBLIC_ENTRA_TENANT_ID=5625c838-74ae-4a4f-abf5-4747c86cd2ff
+EXPO_PUBLIC_SUPABASE_URL=https://afasfasfasfdasfasfasfdas.supabase.co
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_7N7afdsfasdfadsfasA_ptv_965h
+EXPO_PUBLIC_ENTRA_TENANT_ID=345dsf34234-74ae-4a4f-abf5-4747c86cd2ff
 ```
 
 El archivo `.env` debe mantenerse privado.
